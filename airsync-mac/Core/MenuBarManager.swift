@@ -107,7 +107,9 @@ class MenuBarManager: NSObject {
             appState.$showMenubarPillStroke.map { _ in () }.eraseToAnyPublisher(),
             appState.$menubarNotificationStyle.map { _ in () }.eraseToAnyPublisher(),
             BLECentralManager.shared.$connectionStatus.map { _ in () }.eraseToAnyPublisher(),
-            BLECentralManager.shared.$connectedDeviceName.map { _ in () }.eraseToAnyPublisher()
+            BLECentralManager.shared.$connectedDeviceName.map { _ in () }.eraseToAnyPublisher(),
+            IslandStore.shared.$items.map { _ in () }.eraseToAnyPublisher(),
+            IslandStore.shared.$showInMenuBar.map { _ in () }.eraseToAnyPublisher()
         ]
         
         Publishers.MergeMany(group1)
@@ -132,7 +134,8 @@ class MenuBarManager: NSObject {
         button.title = ""
         
         let fittingSize = hostingView.fittingSize
-        statusItem.length = max(22, fittingSize.width)
+        // Round up: being a fraction of a point short is enough to truncate the battery level.
+        statusItem.length = max(22, fittingSize.width.rounded(.up) + 1)
     }
     
     func showDragLabel(_ label: String) {
@@ -327,6 +330,7 @@ class ClickThroughHostingView: NSHostingView<MenubarStatusView> {
 struct MenubarStatusView: View {
     @ObservedObject var appState = AppState.shared
     @ObservedObject var bleManager = BLECentralManager.shared
+    @ObservedObject var island = IslandStore.shared
     
     var body: some View {
         HStack(spacing: 6) {
@@ -387,6 +391,23 @@ struct MenubarStatusView: View {
                                         .font(.system(size: appState.menubarFontSize, design: .monospaced))
                                         .layoutPriority(1)
                                 }
+                            } else if let item = island.menuBarItem {
+                                HStack(spacing: 4) {
+                                    IslandIconView(item: item, size: appState.menubarFontSize + 2)
+                                    // A clock, distance or time says enough by itself.
+                                    if item.timer == nil && item.value == nil {
+                                        Text(item.title)
+                                            .font(.system(size: appState.menubarFontSize, weight: .medium))
+                                            .lineLimit(1)
+                                            .frame(maxWidth: CGFloat(appState.menubarTextMaxLength), alignment: .leading)
+                                    }
+                                    IslandValueText(item: item) {
+                                        // Measure again once the new text is laid out.
+                                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { MenuBarManager.shared.updateStatusItem() }
+                                    }
+                                        .font(.system(size: appState.menubarFontSize, weight: .medium))
+                                        .fixedSize()
+                                }
                             } else if showMusic, let music = appState.status?.music {
                                 let musicText = "\(music.title) — \(music.artist)"
                                 
@@ -436,7 +457,7 @@ struct MenubarStatusView: View {
                                 let style = appState.menubarBatteryStyle
                                 HStack(spacing: 3) {
                                     // Show separator if there was a prefix shown
-                                    let hasPrefix = showMusic || (appState.showMenubarDeviceName && !(appState.device?.name ?? bleManager.connectedDeviceName ?? "").isEmpty)
+                                    let hasPrefix = island.menuBarItem != nil || showMusic || (appState.showMenubarDeviceName && !(appState.device?.name ?? bleManager.connectedDeviceName ?? "").isEmpty)
                                     if hasPrefix {
                                         Text("•")
                                             .font(.system(size: appState.menubarFontSize))

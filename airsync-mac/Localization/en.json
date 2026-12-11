@@ -207,5 +207,13 @@
   "connectionMode.nearby": "Nearby",
   "settings.connectionMode.network.info": "Uses local area network only. Bluetooth LE is disabled.",
   "settings.connectionMode.dynamic.info": "Uses Wi-Fi and Bluetooth LE with automatic fallback and switching.",
-  "settings.connectionMode.nearby.info": "Uses Bluetooth LE only. Local network discovery is disabled."
+  "settings.connectionMode.nearby.info": "Uses Bluetooth LE only. Local network discovery is disabled.",
+  "settings.menubar.island": "Essentials Island",
+  "settings.menubar.island.info": "Shows timers, live updates, navigation and events from Essentials on your phone. Needs ADB, and \"Show on Mac\" in Essentials' Island settings.",
+  "settings.menubar.islandInMenuBar": "Show Island in menu bar",
+  "island.now": "Now",
+  "island.minutes": "%dm",
+  "island.hours": "%dh",
+  "island.hoursMinutes": "%dh %dm",
+  "island.days": "%dd"
 }

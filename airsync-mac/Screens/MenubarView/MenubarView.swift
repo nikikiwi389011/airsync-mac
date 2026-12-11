@@ -61,14 +61,17 @@ struct MenubarView: View {
             CallControlSegmentView()
                 .staggeredEntrance(index: 1, isVisible: appState.isMenubarWindowOpen)
             
-            DiscoverySegmentView()
+            IslandSegmentView()
                 .staggeredEntrance(index: 2, isVisible: appState.isMenubarWindowOpen)
             
-            MediaSegmentView()
+            DiscoverySegmentView()
                 .staggeredEntrance(index: 3, isVisible: appState.isMenubarWindowOpen)
             
-            NotificationsSegmentView()
+            MediaSegmentView()
                 .staggeredEntrance(index: 4, isVisible: appState.isMenubarWindowOpen)
+            
+            NotificationsSegmentView()
+                .staggeredEntrance(index: 5, isVisible: appState.isMenubarWindowOpen)
         }
         .padding(.horizontal, 24)
         .padding(.bottom, 24)

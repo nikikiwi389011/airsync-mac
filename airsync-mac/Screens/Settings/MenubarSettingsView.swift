@@ -3,6 +3,7 @@ import AppKit
 
 struct MenubarSettingsView: View {
     @ObservedObject var appState = AppState.shared
+    @ObservedObject private var island = IslandStore.shared
     @State private var showingPlusPopover = false
     @State private var plusPopoverMessage = ""
     @State private var showMarqueeInfo = false
@@ -196,6 +197,30 @@ struct MenubarSettingsView: View {
                 VStack(spacing: 12) {
 
                     HStack {
+                        Label(L("settings.menubar.island"), systemImage: "timer")
+                        Spacer()
+                        Toggle("", isOn: $island.isEnabled)
+                            .toggleStyle(.switch)
+                    }
+                    .help(L("settings.menubar.island.info"))
+
+                    if island.isEnabled {
+                        HStack {
+                            Label(L("settings.menubar.islandInMenuBar"), systemImage: "menubar.rectangle")
+                            Spacer()
+                            Toggle("", isOn: $island.showInMenuBar)
+                                .toggleStyle(.switch)
+                        }
+                        .transition(.opacity.combined(with: .move(edge: .top)))
+                    }
+
+                }
+                .padding()
+                .glassBoxIfAvailable(radius: 18)
+
+                VStack(spacing: 12) {
+
+                    HStack {
                         Label(L("settings.menubar.notifications"), systemImage: "bell")
                         Spacer()
                         ZStack {
@@ -292,6 +317,7 @@ struct MenubarSettingsView: View {
             .animation(.spring(), value: appState.menubarNotificationStyle)
             .animation(.spring(), value: appState.menubarUnreadBadgeStyle)
             .animation(.spring(), value: appState.showMenubarCallDetails)
+            .animation(.spring(), value: island.isEnabled)
         }
     }
 
