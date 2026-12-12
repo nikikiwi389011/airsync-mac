@@ -555,7 +555,7 @@ class AirSyncConnectADBCommand: NSScriptCommand {
         }
 
         // Wait a moment for the connection attempt to complete
-        let semaphore = DispatchSemaphore(value: 0)
+        var isDone = false
         var result = "Connecting..."
 
         DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) {
@@ -578,10 +578,11 @@ class AirSyncConnectADBCommand: NSScriptCommand {
             } else {
                 result = "Connection failed"
             }
-            semaphore.signal()
+            isDone = true
         }
 
-        semaphore.wait()
+        // This is the main thread, which the connection needs too.
+        while !isDone { RunLoop.current.run(mode: .default, before: Date(timeIntervalSinceNow: 0.1)) }
         return result
     }
 }
