@@ -249,7 +249,7 @@ class WebSocketServer: ObservableObject {
                 if wasPrimary {
                     DispatchQueue.main.async {
                         AppState.shared.disconnectDevice(manual: false)
-                        ADBConnector.disconnectADB()
+                        // adb itself can still be connected, which makes coming back quick.
                         AppState.shared.adbConnected = false
                         // Guard against cascading restarts from multiple disconnected callbacks
                         self.restartServer()

@@ -106,7 +106,7 @@ extension WebSocketServer {
                         }
                         
                         AppState.shared.disconnectDevice(manual: false)
-                        ADBConnector.disconnectADB()
+                        // adb itself can still be connected, which makes coming back quick.
                         AppState.shared.adbConnected = false
 
                         self.lock.lock()

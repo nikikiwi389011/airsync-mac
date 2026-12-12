@@ -32,6 +32,7 @@ struct ADBConnector {
     ]
     
     // Flag to prevent concurrent connection attempts
+    private static var isQuiet = false
     private static var isConnecting = false
     private static let connectionLock = NSLock()
 
@@ -115,7 +116,8 @@ struct ADBConnector {
                     let parts = line.split(separator: " ").filter { !$0.isEmpty }
                     if parts.count >= 2 && parts[1] == "device" {
                         let serial = String(parts[0])
-                        if !serial.contains(":") {
+                        // Phones found on the network go by their announced name.
+                        if !serial.contains(":"), !serial.contains("._adb-tls-connect") {
                             var model = "Unknown Device"
                             for part in parts {
                                 if part.hasPrefix("model:") {
@@ -152,7 +154,8 @@ struct ADBConnector {
         connectionLock.unlock()
     }
 
-    static func connectToADB(ip: String, killServer: Bool = false) {
+    /// Quiet attempts show no alert when they fail.
+    static func connectToADB(ip: String, killServer: Bool = false, quiet: Bool = false) {
         connectionLock.lock()
         if isConnecting {
             connectionLock.unlock()
@@ -160,6 +163,7 @@ struct ADBConnector {
             return
         }
         isConnecting = true
+        isQuiet = quiet
         connectionLock.unlock()
         
         DispatchQueue.main.async {
@@ -188,77 +192,81 @@ struct ADBConnector {
                     logBinaryDetection("ADB server killed.")
                 }
 
-                if devicePorts.isEmpty {
-                    if fallbackToMdns {
-                        logBinaryDetection("Device reported no ADB ports, attempting mDNS discovery...")
-                        discoverADBPorts(adbPath: adbPath, ip: ip) { ports in
-                            if ports.isEmpty {
-                                logBinaryDetection("mDNS discovery found no ports for \(ip).")
-                                DispatchQueue.main.async {
-                                    AppState.shared.adbConnected = false
-                                    AppState.shared.adbConnecting = false
-                                    AppState.shared.adbConnectionResult = "No ADB ports reported by device and mDNS discovery failed."
-                                }
-                                clearConnectionFlag()
-                            } else {
-                                logBinaryDetection("mDNS discovery found ports: \(ports.map(String.init).joined(separator: ", "))")
-                                self.proceedWithConnection(adbPath: adbPath, ip: ip, portsToTry: ports)
-                            }
-                        }
-                    } else {
-                        logBinaryDetection("Device reported no ADB ports and mDNS fallback is disabled.")
+                let reported = devicePorts.compactMap { UInt16($0) }
+                discoverADBPorts(adbPath: adbPath, ip: ip, useMdns: reported.isEmpty && fallbackToMdns) { found in
+                    let ports = reported + found.filter { !reported.contains($0) }
+                    guard !ports.isEmpty else {
+                        logBinaryDetection("No ADB ports reported by the device or found for \(ip).")
                         DispatchQueue.main.async {
                             AppState.shared.adbConnected = false
                             AppState.shared.adbConnecting = false
+                            AppState.shared.adbConnectionResult = "No ADB ports reported by device or found on the network."
                         }
                         clearConnectionFlag()
+                        return
                     }
-                    return
+                    logBinaryDetection("ADB ports to try: \(ports.map(String.init).joined(separator: ", "))")
+                    proceedWithConnection(adbPath: adbPath, ip: ip, portsToTry: ports)
                 }
-                
-                logBinaryDetection("Using ADB ports from device: \(devicePorts.joined(separator: ", "))")
-                let portsToTry = devicePorts.compactMap { UInt16($0) }
-                
-                guard !portsToTry.isEmpty else {
-                    DispatchQueue.main.async {
-                        AppState.shared.adbConnectionResult = "Device reported ADB ports but none could be parsed as valid port numbers."
-                        AppState.shared.adbConnected = false
-                        AppState.shared.adbConnecting = false
-                    }
-                    clearConnectionFlag()
-                    return
-                }
-                
-                proceedWithConnection(adbPath: adbPath, ip: ip, portsToTry: portsToTry)
             }
         }
     }
 
-    private static func discoverADBPorts(adbPath: String, ip: String, completion: @escaping ([UInt16]) -> Void) {
-        // The announcements come and go, so adb can be connected already without one.
-        runADBCommand(adbPath: adbPath, arguments: ["devices"], completion: { devices in
-        runADBCommand(adbPath: adbPath, arguments: ["mdns", "services"], completion: { output in
-            let connected = devices.components(separatedBy: .newlines).filter { $0.hasPrefix("\(ip):") && $0.hasSuffix("device") }
-            let lines = connected + output.components(separatedBy: .newlines)
-            var ports: [UInt16] = []
-            
-            for line in lines {
-                if line.contains(ip) {
-                    let parts = line.split(separator: ":")
-                    if parts.count >= 2 {
-                        let portPart = parts.last?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-                        let numericPort = portPart.filter { "0123456789".contains($0) }
-                        if let port = UInt16(numericPort) {
-                            if !ports.contains(port) {
-                                ports.append(port)
-                            }
-                        }
-                    }
+    /// Everywhere the port can come from, the surest first. The phone's announcements come and go, so they aren't enough.
+    private static func discoverADBPorts(adbPath: String, ip: String, useMdns: Bool, completion: @escaping ([UInt16]) -> Void) {
+        var ports: [UInt16] = []
+        func add(_ port: UInt16?) {
+            if let port, !ports.contains(port) { ports.append(port) }
+        }
+
+        runADBCommand(adbPath: adbPath, arguments: ["devices"], completion: { output in
+            let devices = output.components(separatedBy: .newlines)
+                .map { $0.split(separator: "\t").map(String.init) }
+                .filter { $0.count == 2 }
+            for device in devices where device[0].hasPrefix("\(ip):") {
+                // Otherwise adb says it's connected already.
+                if device[1] != "device" { runAndWait(adbPath, ["disconnect", device[0]]) }
+                add(device[0].split(separator: ":").last.flatMap { UInt16($0) })
+            }
+
+            // adb connects to phones by their announced name by itself, and the phone knows its own port.
+            for device in devices where device[0].contains("._adb-tls-connect") && device[1] == "device" {
+                let state = runAndWait(adbPath, ["-s", device[0], "shell", "dumpsys adb | grep tls_port; ip -4 -o addr"])
+                guard state.contains("inet \(ip)/"), let range = state.range(of: "tls_port=[0-9]+", options: .regularExpression) else { continue }
+                add(UInt16(state[range].dropFirst("tls_port=".count)))
+            }
+
+            func finish() {
+                DispatchQueue.main.async {
+                    // It stays the same until wireless debugging is turned off.
+                    if AppState.shared.adbConnectedIP == ip, AppState.shared.adbPort != 5555 { add(AppState.shared.adbPort) }
+                    completion(ports)
                 }
             }
-            completion(ports)
+            guard useMdns else { return finish() }
+            runADBCommand(adbPath: adbPath, arguments: ["mdns", "services"], completion: { output in
+                for line in output.components(separatedBy: .newlines) where line.contains("_adb-tls-connect") {
+                    guard let range = line.range(of: "\(ip):", options: .literal) else { continue }
+                    add(UInt16(line[range.upperBound...].prefix { $0.isNumber }))
+                }
+                finish()
+            })
         })
-        })
+    }
+
+    /// Gives up after a few seconds, as a sleeping phone may not answer.
+    @discardableResult
+    private static func runAndWait(_ adbPath: String, _ arguments: [String]) -> String {
+        let task = Process()
+        task.executableURL = URL(fileURLWithPath: adbPath)
+        task.arguments = arguments
+        let pipe = Pipe()
+        task.standardOutput = pipe
+        task.standardError = FileHandle.nullDevice
+        guard (try? task.run()) != nil else { return "" }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 4) { if task.isRunning { task.terminate() } }
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        return String(decoding: data, as: UTF8.self)
     }
 
     private static func proceedWithConnection(adbPath: String, ip: String, portsToTry: [UInt16]) {
@@ -306,6 +314,35 @@ struct ADBConnector {
         return sections.joined(separator: "\n\n")
     }
 
+    private static func connectionFailed(_ failureOutputs: [String]) {
+        DispatchQueue.main.async {
+            AppState.shared.adbConnected = false
+            logBinaryDetection("(∩︵∩) ADB connection failed on all ports.")
+            let rawOutputSummary = failureOutputs.isEmpty ? "Failed to connect to device on any available port." : failureOutputs.joined(separator: "\n")
+            AppState.shared.adbConnectionResult = (AppState.shared.adbConnectionResult ?? "") + "\n" + rawOutputSummary
+            AppState.shared.adbConnecting = false
+
+            if !isQuiet, !AppState.shared.suppressAdbFailureAlerts {
+                let alert = NSAlert()
+                alert.alertStyle = .warning
+                alert.addButton(withTitle: "OK")
+                alert.addButton(withTitle: "Pair with ADB QR")
+                alert.addButton(withTitle: "Don't warn me again")
+                alert.messageText = "Failed to connect to ADB."
+                alert.informativeText = buildADBFailureAlertText(failureOutputs: failureOutputs)
+
+                presentAlertAsynchronously(alert) { response in
+                    if response == .alertSecondButtonReturn {
+                        AppState.shared.showADBPairingSheet = true
+                    } else if response == .alertThirdButtonReturn {
+                        AppState.shared.suppressAdbFailureAlerts = true
+                    }
+                }
+            }
+        }
+        clearConnectionFlag()
+    }
+
     private static func attemptConnectionToNextPort(adbPath: String, ip: String, portsToTry: [UInt16], currentIndex: Int, reportedIP: String? = nil, failureOutputs: [String] = []) {
         if currentIndex >= portsToTry.count {
             if let reportedIP = reportedIP, reportedIP != ip {
@@ -316,32 +353,15 @@ struct ADBConnector {
                 return
             }
 
-            DispatchQueue.main.async {
-                AppState.shared.adbConnected = false
-                logBinaryDetection("(∩︵∩) ADB connection failed on all ports.")
-                let rawOutputSummary = failureOutputs.isEmpty ? "Failed to connect to device on any available port." : failureOutputs.joined(separator: "\n")
-                AppState.shared.adbConnectionResult = (AppState.shared.adbConnectionResult ?? "") + "\n" + rawOutputSummary
-                AppState.shared.adbConnecting = false
-
-                if !AppState.shared.suppressAdbFailureAlerts {
-                    let alert = NSAlert()
-                    alert.alertStyle = .warning
-                    alert.addButton(withTitle: "OK")
-                    alert.addButton(withTitle: "Pair with ADB QR")
-                    alert.addButton(withTitle: "Don't warn me again")
-                    alert.messageText = "Failed to connect to ADB."
-                    alert.informativeText = buildADBFailureAlertText(failureOutputs: failureOutputs)
-
-                    presentAlertAsynchronously(alert) { response in
-                        if response == .alertSecondButtonReturn {
-                            AppState.shared.showADBPairingSheet = true
-                        } else if response == .alertThirdButtonReturn {
-                            AppState.shared.suppressAdbFailureAlerts = true
-                        }
-                    }
+            ADBServer.isCutOff(failureOutputs, ip: ip, port: portsToTry.first ?? 0) { isCutOff in
+                guard !isCutOff else {
+                    logBinaryDetection("adb's server can't reach the network anymore, restarting it...")
+                    runAndWait(adbPath, ["kill-server"])
+                    attemptConnectionToNextPort(adbPath: adbPath, ip: ip, portsToTry: portsToTry, currentIndex: 0, reportedIP: nil)
+                    return
                 }
+                connectionFailed(failureOutputs)
             }
-            clearConnectionFlag()
             return
         }
 
@@ -374,7 +394,9 @@ struct ADBConnector {
         })
     }
 
+    /// Only when the user wants it to be, or quits. adb keeps its connection while AirSync's own comes and goes.
     static func disconnectADB() {
+        Task { @MainActor in ADBWatcher.shared.userDisconnected() }
         let adbIP = AppState.shared.adbConnectedIP
         let adbPort = AppState.shared.adbPort
         
@@ -413,13 +435,9 @@ struct ADBConnector {
         task.standardError = pipe
 
         var fullOutput = ""
-        
-        pipe.fileHandleForReading.readabilityHandler = { handle in
-            let data = handle.availableData
-            if data.isEmpty {
-                handle.readabilityHandler = nil
-                return
-            }
+        let outputQueue = DispatchQueue(label: "com.sameerasw.airsync.adb.output")
+
+        func handleOutput(_ data: Data) {
             if let str = String(data: data, encoding: .utf8) {
                 fullOutput += str
                 onOutput?(str)
@@ -432,7 +450,27 @@ struct ADBConnector {
             }
         }
 
+        pipe.fileHandleForReading.readabilityHandler = { handle in
+            outputQueue.sync {
+                // It may have been read to the end below already.
+                guard handle.readabilityHandler != nil else { return }
+                let data = handle.availableData
+                if data.isEmpty { handle.readabilityHandler = nil } else { handleOutput(data) }
+            }
+        }
+
         task.terminationHandler = { _ in
+            let handle = pipe.fileHandleForReading
+            outputQueue.sync {
+                handle.readabilityHandler = nil
+                // What's left, without waiting: adb's server can hold on to the pipe after starting here.
+                let descriptor = handle.fileDescriptor
+                _ = fcntl(descriptor, F_SETFL, fcntl(descriptor, F_GETFL) | O_NONBLOCK)
+                var buffer = [UInt8](repeating: 0, count: 65536)
+                while case let count = read(descriptor, &buffer, buffer.count), count > 0 {
+                    handleOutput(Data(buffer[0..<count]))
+                }
+            }
             completion?(fullOutput)
         }
 

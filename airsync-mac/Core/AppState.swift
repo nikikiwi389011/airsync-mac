@@ -1256,7 +1256,7 @@ class AppState: ObservableObject {
             // Clear all shared image popups on disconnect
             SharedImagePopupManager.shared.dismissAll()
 
-            if self.adbConnected {
+            if manual, self.adbConnected {
                 ADBConnector.disconnectADB()
             }
             
