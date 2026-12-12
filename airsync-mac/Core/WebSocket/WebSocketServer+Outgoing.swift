@@ -241,6 +241,16 @@ extension WebSocketServer {
         sendMessage(type: "islandAction", data: ["id": item.id, "action": index, "title": item.actions[index]])
     }
 
+    // MARK: - Sharing sound
+
+    func startAudio(session: String) {
+        sendMessage(type: "audioStart", data: ["session": session])
+    }
+
+    func stopAudio(session: String) {
+        sendMessage(type: "audioStop", data: ["session": session])
+    }
+
     // MARK: - Volume Controls
 
     // These names are the ones the Android app accepts. Over Bluetooth it uses others (see sendOverBLE).

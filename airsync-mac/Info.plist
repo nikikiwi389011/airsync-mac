@@ -46,6 +46,8 @@
 		<key>NSAllowsArbitraryLoads</key>
 		<true/>
 	</dict>
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>AirSync plays this Mac's sound through earbuds connected to your phone.</string>
 	<key>NSAppleScriptEnabled</key>
 	<true/>
 	<key>NSServices</key>

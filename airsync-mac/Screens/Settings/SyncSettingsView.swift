@@ -211,6 +211,12 @@ struct SyncSettingsView: View {
                         .padding()
                         .glassBoxIfAvailable(radius: 18)
 
+                        // 4. Shared Sound
+                        headerSection(title: L("settings.audioShare.section"), icon: "headphones")
+                        AudioShareSettingsView()
+                            .padding()
+                            .glassBoxIfAvailable(radius: 18)
+
                         // 5. Remote Controls
                         headerSection(title: "Remote Controls", icon: "accessibility")
                         VStack {

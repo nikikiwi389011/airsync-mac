@@ -78,6 +78,10 @@ extension WebSocketServer {
             if let list: IslandItems = decode(message) {
                 IslandStore.shared.setItems(list.items, phoneTime: list.now)
             }
+        case .audioOutput:
+            if let phone: PhoneAudio = decode(message) { AudioShare.shared.setPhone(phone) }
+        case .audioReady:
+            if let ready: PhoneAudioReady = decode(message) { AudioShare.shared.phoneReady(ready) }
         case .volumeControlResponse:
             handleVolumeControlResponse(message)
         case .volumeControl, .macVolume, .toggleAppNotif, .browseLs, .wakeUpRequest, .macMediaControlResponse, .macInfo, .callControl, .pong:

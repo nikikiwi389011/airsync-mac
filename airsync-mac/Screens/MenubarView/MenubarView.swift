@@ -64,6 +64,9 @@ struct MenubarView: View {
             IslandSegmentView()
                 .staggeredEntrance(index: 2, isVisible: appState.isMenubarWindowOpen)
             
+            AudioShareCardView()
+                .staggeredEntrance(index: 3, isVisible: appState.isMenubarWindowOpen)
+
             DiscoverySegmentView()
                 .staggeredEntrance(index: 3, isVisible: appState.isMenubarWindowOpen)
             

@@ -35,6 +35,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Initialize Menu Bar Manager
         menuBarManager = MenuBarManager.shared
 
+        AudioShare.shared.start()
+
         // Initialize Quick Share
         _ = QuickShareManager.shared
 

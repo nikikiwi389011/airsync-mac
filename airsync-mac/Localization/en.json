@@ -225,5 +225,20 @@
   "island.minutes": "%dm",
   "island.hours": "%dh",
   "island.hoursMinutes": "%dh %dm",
-  "island.days": "%dd"
+  "island.days": "%dd",
+
+  "settings.audioShare.section": "Shared Sound",
+  "settings.audioShare": "Play this Mac's sound on your phone's earbuds",
+  "settings.audioShare.info": "Starts when earbuds connect to your phone and this Mac has none. Both devices play together. Apps using the microphone, such as calls, stay on this Mac. Video may be slightly out of sync.",
+  "settings.audioShare.forget": "Forget",
+  "audioShare.sharing": "Playing this Mac's sound",
+  "audioShare.available": "Play this Mac's sound here",
+  "audioShare.start": "Play",
+  "audioShare.stop": "Stop",
+  "audioShare.muted": "Mac sound is muted",
+  "audioShare.muted.text": "Your earbuds stopped playing it",
+  "audioShare.unmute": "Play here",
+  "audioShare.problem.capture": "This Mac's sound couldn't be captured.",
+  "audioShare.problem.permission": "No sound captured yet. If something is playing, allow AirSync Island in System Settings > Privacy & Security > Screen & System Audio Recording.",
+  "audioShare.problem.phone": "Your phone didn't answer. Check that AirSync there is up to date."
 }

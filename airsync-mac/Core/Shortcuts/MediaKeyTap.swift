@@ -4,7 +4,10 @@
 //
 //  On Mac keyboards, F7 to F12 are media keys unless Fn is held, and normal global shortcuts can't see those.
 //  This catches ⌘ plus a media key and runs the same action as ⌘ plus the F key. It needs the Accessibility
-//  permission, and leaves every other key press alone.
+//  permission.
+//
+//  While this Mac's sound plays through the phone, the volume keys alone also change the phone's volume. Every
+//  other key press is left alone.
 //
 
 import AppKit
@@ -52,10 +55,19 @@ final class MediaKeyTap {
             return false
         }
         guard let key = NSEvent(cgEvent: event), key.type == .systemDefined, key.subtype.rawValue == 8,
-              key.modifierFlags.intersection([.command, .shift, .option, .control]) == .command,
               let shortcut = Self.shortcuts[(key.data1 & 0xFFFF_0000) >> 16],
-              AppState.shared.device != nil, AppState.shared.scope(for: shortcut.id) == .global
+              AppState.shared.device != nil
         else { return false }
+
+        switch key.modifierFlags.intersection([.command, .shift, .option, .control]) {
+        case .command:
+            guard AppState.shared.scope(for: shortcut.id) == .global else { return false }
+        case []:
+            let isVolume = [AppShortcuts.phoneVolumeUp.id, AppShortcuts.phoneVolumeDown.id, AppShortcuts.phoneMute.id].contains(shortcut.id)
+            guard isVolume, AudioShare.shared.state == .sharing else { return false }
+        default:
+            return false
+        }
 
         let isDown = (key.data1 >> 8) & 0xFF == 0xA
         let isRepeat = key.data1 & 1 == 1
