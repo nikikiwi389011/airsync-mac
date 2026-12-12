@@ -2,6 +2,7 @@ import SwiftUI
 
 struct KeyboardShortcutsSettingsView: View {
     @ObservedObject var appState = AppState.shared
+    @State private var canUseMediaKeys = MacRemoteManager.shared.isAccessibilityTrusted()
 
     var body: some View {
         ScrollView {
@@ -16,11 +17,26 @@ struct KeyboardShortcutsSettingsView: View {
                 .padding()
                 .glassBoxIfAvailable(radius: 18)
 
+                if !canUseMediaKeys {
+                    HStack {
+                        Text("F7 to F12 are media keys on most Mac keyboards. Hold Fn with the phone shortcuts, or allow Accessibility to use them without Fn.")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                        Spacer()
+                        GlassButtonView(label: "Allow", systemImage: "accessibility", action: {
+                            MacRemoteManager.shared.requestAccessibilityPermission()
+                        })
+                    }
+                }
+
                 Text("Global shortcuts work anywhere on your Mac, even while AirSync isn't focused. In-App shortcuts only work while AirSync is the active app.")
                     .font(.caption)
                     .foregroundColor(.secondary)
             }
             .padding()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            canUseMediaKeys = MacRemoteManager.shared.isAccessibilityTrusted()
         }
     }
 
@@ -42,7 +58,7 @@ struct KeyboardShortcutsSettingsView: View {
                 get: { appState.scope(for: definition.id) },
                 set: { appState.setScope($0, for: definition) }
             )) {
-                Text("In-App").tag(ShortcutScope.inApp)
+                Text(definition.globalOnly ? "Off" : "In-App").tag(ShortcutScope.inApp)
                 Text("Global").tag(ShortcutScope.global)
             }
             .pickerStyle(.segmented)

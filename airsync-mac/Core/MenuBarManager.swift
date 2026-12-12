@@ -108,6 +108,7 @@ class MenuBarManager: NSObject {
             appState.$menubarNotificationStyle.map { _ in () }.eraseToAnyPublisher(),
             BLECentralManager.shared.$connectionStatus.map { _ in () }.eraseToAnyPublisher(),
             BLECentralManager.shared.$connectedDeviceName.map { _ in () }.eraseToAnyPublisher(),
+            IslandStore.shared.$volume.map { _ in () }.eraseToAnyPublisher(),
             IslandStore.shared.$items.map { _ in () }.eraseToAnyPublisher(),
             IslandStore.shared.$showInMenuBar.map { _ in () }.eraseToAnyPublisher()
         ]
@@ -346,7 +347,9 @@ struct MenubarStatusView: View {
             
             if isConnected {
                 // 2. Status Text / Details
-                if appState.showMenubarText {
+                if let volume = island.volume {
+                    PhoneVolumeView(volume: volume, fontSize: appState.menubarFontSize)
+                } else if appState.showMenubarText {
                     if let dragLabel = appState.temporaryDragLabel {
                         if appState.enableMarquee {
                             MarqueeText(text: dragLabel, fontSize: appState.menubarFontSize, fontWeight: .medium, containerWidth: CGFloat(appState.menubarTextMaxLength))

@@ -180,6 +180,10 @@ struct SyncSettingsView: View {
                         VStack {
                             SettingsToggleView(name: "Send now playing status", icon: "play.circle", isOn: $appState.sendNowPlayingStatus)
 
+                            if appState.sendNowPlayingStatus {
+                                NowPlayingAppsView()
+                            }
+
                             HStack {
                                 Label("Show in control center", systemImage: "slider.horizontal.below.rectangle")
                                 Button(action: { showControlCenterInfo = true }) {

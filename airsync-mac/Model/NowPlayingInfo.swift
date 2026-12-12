@@ -33,6 +33,9 @@ struct NowPlayingInfo {
             self.artworkData = data
         }
         if let mime = payload["artworkMimeType"] as? String { self.artworkMimeType = mime }
-        if let bundleId = payload["bundleIdentifier"] as? String { self.bundleIdentifier = bundleId }
+        // Browsers play through a helper process, so prefer the app it belongs to.
+        if let bundleId = (payload["parentApplicationBundleIdentifier"] ?? payload["bundleIdentifier"]) as? String {
+            self.bundleIdentifier = bundleId
+        }
     }
 }

@@ -7,6 +7,25 @@
 
 import Foundation
 
+/// Phone state that AirSync itself doesn't send, or gets wrong.
+nonisolated struct PhoneStatus: Decodable, Equatable {
+    struct Song: Decodable, Equatable {
+        let package: String
+        let title: String
+        var liked: Bool
+    }
+
+    let dnd: Bool
+    let ringing: Bool
+    var media: [Song]
+}
+
+/// The phone's media volume, sent after a shortcut on this Mac changes it.
+nonisolated struct PhoneVolume: Decodable, Equatable {
+    let level: Int
+    let muted: Bool
+}
+
 nonisolated struct IslandItem: Decodable, Identifiable, Equatable {
     enum Kind: String, Decodable {
         case timer, live, navigation, alarm, calendar, caffeinate

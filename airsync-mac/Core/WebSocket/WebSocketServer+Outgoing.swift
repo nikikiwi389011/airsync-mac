@@ -78,7 +78,8 @@ extension WebSocketServer {
                     let payload = "setVolume|\(volume)"
                     BLECentralManager.shared.writeChunked(characteristicUUID: BLEConstants.charMediaControl, payload: payload)
                 } else {
-                    BLECentralManager.shared.writeChunked(characteristicUUID: BLEConstants.charMediaControl, payload: action)
+                    let bleActions = ["increaseVolume": "volumeUp", "decreaseVolume": "volumeDown"]
+                    BLECentralManager.shared.writeChunked(characteristicUUID: BLEConstants.charMediaControl, payload: bleActions[action] ?? action)
                 }
             }
         case "callControl":
@@ -230,9 +231,10 @@ extension WebSocketServer {
 
     // MARK: - Volume Controls
 
-    func volumeUp() { sendVolumeAction("volumeUp") }
-    func volumeDown() { sendVolumeAction("volumeDown") }
-    func toggleMute() { sendVolumeAction("mute") }
+    // These names are the ones the Android app accepts. Over Bluetooth it uses others (see sendOverBLE).
+    func volumeUp() { sendVolumeAction("increaseVolume") }
+    func volumeDown() { sendVolumeAction("decreaseVolume") }
+    func toggleMute() { sendVolumeAction("toggleMute") }
 
     func setVolume(_ volume: Int) {
         sendMessage(type: "volumeControl", data: ["action": "setVolume", "volume": volume])
@@ -240,14 +242,6 @@ extension WebSocketServer {
 
     private func sendVolumeAction(_ action: String) {
         sendMessage(type: "volumeControl", data: ["action": action])
-        
-        // Map volume actions to media actions or specific BLE writes if needed
-        // For now, only media control is explicitly in the BLE protocol
-        if action == "volumeUp" {
-            BLETransportBridge.shared.sendMediaControl("volUp")
-        } else if action == "volumeDown" {
-            BLETransportBridge.shared.sendMediaControl("volDown")
-        }
     }
 
     func sendMacVolumeUpdate(level: Int) {

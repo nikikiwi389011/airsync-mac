@@ -8,7 +8,7 @@
 //  only thing that responds.
 //
 
-import Foundation
+import AppKit
 import KeyboardShortcuts
 
 enum ShortcutManager {
@@ -19,12 +19,24 @@ enum ShortcutManager {
         didRegisterHandlers = true
 
         for definition in AppShortcuts.all {
-            KeyboardShortcuts.onKeyUp(for: definition.globalName) {
-                action(for: definition.id)()
+            if definition.globalOnly {
+                KeyboardShortcuts.onKeyDown(for: definition.globalName) { run(definition) }
+            } else {
+                KeyboardShortcuts.onKeyUp(for: definition.globalName) { run(definition) }
             }
         }
 
         applyAllScopes()
+
+        MediaKeyTap.shared.startIfAllowed()
+        // The permission is given in System Settings, so look again on the way back.
+        NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { MediaKeyTap.shared.startIfAllowed() }
+        }
+    }
+
+    static func run(_ definition: AppShortcutDefinition) {
+        action(for: definition.id)()
     }
 
     static func applyAllScopes() {
@@ -51,6 +63,12 @@ enum ShortcutManager {
         case AppShortcuts.desktopAlternate.id: return AppShortcutActions.desktopAlternate
         case AppShortcuts.mirrorHere.id: return AppShortcutActions.toggleMirrorHere
         case AppShortcuts.summon.id: return { SummonManager.shared.summonScreenshot() }
+        case AppShortcuts.phonePrevious.id: return { AppShortcutActions.phoneMedia { $0.skipPrevious() } }
+        case AppShortcuts.phonePlayPause.id: return { AppShortcutActions.phoneMedia { $0.togglePlayPause() } }
+        case AppShortcuts.phoneNext.id: return { AppShortcutActions.phoneMedia { $0.skipNext() } }
+        case AppShortcuts.phoneMute.id: return { AppShortcutActions.phoneVolume("mute") { $0.toggleMute() } }
+        case AppShortcuts.phoneVolumeDown.id: return { AppShortcutActions.phoneVolume("down") { $0.volumeDown() } }
+        case AppShortcuts.phoneVolumeUp.id: return { AppShortcutActions.phoneVolume("up") { $0.volumeUp() } }
         default: return {}
         }
     }

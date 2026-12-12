@@ -55,6 +55,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
+        let urls = urls.filter { !FocusSync.shared.handle($0) }
         if !urls.isEmpty {
             QuickShareManager.shared.transferURLs = urls
             QuickShareManager.shared.startDiscovery(autoTargetName: AppState.shared.device?.name)

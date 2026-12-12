@@ -39,6 +39,8 @@ nonisolated final class IslandClient: @unchecked Sendable {
         let items: [IslandItem]?
     }
 
+    private struct TypeOnly: Decodable { let type: String }
+
     @MainActor
     func start() {
         guard cancellables.isEmpty else { return }
@@ -58,7 +60,31 @@ nonisolated final class IslandClient: @unchecked Sendable {
 
     func press(_ index: Int, on item: IslandItem) {
         guard item.actions.indices.contains(index) else { return }
-        let message: [String: Any] = ["type": "action", "id": item.id, "action": index, "title": item.actions[index]]
+        send(["type": "action", "id": item.id, "action": index, "title": item.actions[index]])
+    }
+
+    func setLiked(_ liked: Bool, song: PhoneStatus.Song) {
+        send(["type": "like", "package": song.package, "title": song.title, "liked": liked])
+    }
+
+    func ring(_ on: Bool) {
+        send(["type": "ring", "on": on])
+    }
+
+    /// "up", "down" or "mute", which also unmutes.
+    func changeVolume(_ change: String) {
+        send(["type": "volume", "change": change])
+    }
+
+    /// Through ADB, because Android only lets an app turn off Do Not Disturb if that app turned it on.
+    func setDoNotDisturb(_ on: Bool) {
+        queue.async {
+            guard let serial = self.serial else { return }
+            _ = self.runADB(["-s", serial, "shell", "cmd", "notification", "set_dnd", on ? "priority" : "off"])
+        }
+    }
+
+    private func send(_ message: [String: Any]) {
         guard var data = try? JSONSerialization.data(withJSONObject: message) else { return }
         data.append(0x0A)
         queue.async { self.connection?.send(content: data, completion: .idempotent) }
@@ -119,7 +145,16 @@ nonisolated final class IslandClient: @unchecked Sendable {
             let line = Data(buffer[buffer.startIndex..<end])
             buffer = Data(buffer[buffer.index(after: end)...])
             do {
-                handle(try JSONDecoder().decode(Envelope.self, from: line))
+                switch try JSONDecoder().decode(TypeOnly.self, from: line).type {
+                case "status":
+                    let status = try JSONDecoder().decode(PhoneStatus.self, from: line)
+                    DispatchQueue.main.async { IslandStore.shared.setPhone(status) }
+                case "volume":
+                    let volume = try JSONDecoder().decode(PhoneVolume.self, from: line)
+                    DispatchQueue.main.async { IslandStore.shared.showVolume(volume) }
+                default:
+                    handle(try JSONDecoder().decode(Envelope.self, from: line))
+                }
             } catch {
                 print("[island] Unreadable message: \(error)")
             }

@@ -4,6 +4,8 @@ import AppKit
 struct MenubarSettingsView: View {
     @ObservedObject var appState = AppState.shared
     @ObservedObject private var island = IslandStore.shared
+    @ObservedObject private var focus = FocusSync.shared
+    @State private var showFocusInfo = false
     @State private var showingPlusPopover = false
     @State private var plusPopoverMessage = ""
     @State private var showMarqueeInfo = false
@@ -212,6 +214,36 @@ struct MenubarSettingsView: View {
                                 .toggleStyle(.switch)
                         }
                         .transition(.opacity.combined(with: .move(edge: .top)))
+
+                        HStack {
+                            Label(L("settings.focusSync"), systemImage: "moon")
+                            Button(action: { showFocusInfo = true }) {
+                                Image(systemName: "info.circle")
+                                    .foregroundStyle(.secondary)
+                            }
+                            .buttonStyle(.plain)
+                            .alert(L("settings.focusSync"), isPresented: $showFocusInfo) {
+                                Button("OK", role: .cancel) {}
+                            } message: {
+                                Text(L("settings.focusSync.info"))
+                            }
+                            Spacer()
+                            Toggle("", isOn: $focus.isEnabled)
+                                .toggleStyle(.switch)
+                        }
+
+                        if focus.isEnabled {
+                            shortcutPicker(L("settings.focusSync.on"), selection: $focus.onShortcut)
+                                .onAppear { focus.loadShortcuts() }
+                            shortcutPicker(L("settings.focusSync.off"), selection: $focus.offShortcut)
+                            if let problem = focus.problem {
+                                Text(problem)
+                                    .font(.footnote)
+                                    .foregroundStyle(.red)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(.leading, 24)
+                            }
+                        }
                     }
 
                 }
@@ -318,7 +350,23 @@ struct MenubarSettingsView: View {
             .animation(.spring(), value: appState.menubarUnreadBadgeStyle)
             .animation(.spring(), value: appState.showMenubarCallDetails)
             .animation(.spring(), value: island.isEnabled)
+            .animation(.spring(), value: focus.isEnabled)
         }
+    }
+
+    private func shortcutPicker(_ title: String, selection: Binding<String>) -> some View {
+        HStack {
+            Text(title)
+            Spacer()
+            Picker("", selection: selection) {
+                Text(L("settings.focusSync.none")).tag("")
+                // The chosen one stays listed while the list loads.
+                ForEach(Set(focus.shortcuts + [selection.wrappedValue]).subtracting([""]).sorted(), id: \.self) { Text($0).tag($0) }
+            }
+            .labelsHidden()
+            .fixedSize()
+        }
+        .padding(.leading, 24)
     }
 
     private func L(_ key: String) -> String {

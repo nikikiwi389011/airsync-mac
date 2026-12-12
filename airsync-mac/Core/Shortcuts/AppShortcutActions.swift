@@ -65,4 +65,23 @@ enum AppShortcutActions {
         guard appState.device != nil, appState.adbConnected else { return }
         appState.isSidebarMirroring.toggle()
     }
+
+    static func phoneMedia(_ action: (WebSocketServer) -> Void) {
+        let appState = AppState.shared
+        guard appState.isPlus, appState.licenseCheck, appState.device != nil else { return }
+        action(WebSocketServer.shared)
+    }
+
+    /// Through Essentials when it's connected: it moves the volume one step, like the phone's own buttons, and
+    /// unmuting goes back to the volume from before. AirSync moves it by a percentage and unmutes to 50%.
+    static func phoneVolume(_ change: String, otherwise: (WebSocketServer) -> Void) {
+        let appState = AppState.shared
+        guard appState.isPlus, appState.licenseCheck, appState.device != nil else { return }
+        if IslandStore.shared.phone != nil {
+            IslandClient.shared.changeVolume(change)
+        } else {
+            IslandStore.shared.showVolumeFromNextStatus()
+            otherwise(WebSocketServer.shared)
+        }
+    }
 }

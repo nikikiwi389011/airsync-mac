@@ -104,6 +104,9 @@ struct airsync_macApp: App {
                     }
             }
         }
+        // URLs and files go to AppDelegate. Without this, each one also opens a window, which a
+        // Do Not Disturb change must not do.
+        .handlesExternalEvents(matching: [])
         .onChange(of: appState.closeMainWindowTrigger) { _, _ in
             dismissWindow(id: "main")
         }
@@ -305,6 +308,7 @@ struct airsync_macApp: App {
                 window.isRestorable = false
             }))
         }
+        .handlesExternalEvents(matching: [])
         .defaultPosition(.topTrailing)
         .defaultSize(width: 320, height: 480)
         .windowStyle(.hiddenTitleBar)
@@ -334,6 +338,7 @@ struct airsync_macApp: App {
                     }
                 }))
         }
+        .handlesExternalEvents(matching: [])
         .defaultPosition(.topTrailing)
         .windowStyle(.hiddenTitleBar)
         .windowResizability(.contentSize)
@@ -348,6 +353,7 @@ struct airsync_macApp: App {
                     .environmentObject(appState)
             }
         }
+        .handlesExternalEvents(matching: [])
         .windowResizability(.contentSize)
         .defaultSize(width: 320, height: 680)
         .windowStyle(.hiddenTitleBar)
@@ -363,6 +369,7 @@ struct airsync_macApp: App {
                     .environmentObject(appState)
             }
         }
+        .handlesExternalEvents(matching: [])
         .windowResizability(.contentSize)
         .defaultSize(width: 900, height: 560)
         .windowStyle(.hiddenTitleBar)

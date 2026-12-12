@@ -20,6 +20,8 @@ class MacInfoSyncManager: ObservableObject {
 
     private var timer: Timer?
     private var lastSentInfo: NowPlayingInfo?
+    // What's playing now, sent or not, so changing the app filter takes effect right away
+    private var currentInfo: NowPlayingInfo?
     // Snapshot of the last payload we actually sent over the wire
     private var lastSentSnapshot: Snapshot?
     
@@ -54,6 +56,16 @@ class MacInfoSyncManager: ObservableObject {
                 } else {
                     self?.stopSync()
                 }
+            }
+            .store(in: &cancellables)
+
+        NowPlayingFilter.shared.$blocked
+            .dropFirst()
+            .removeDuplicates()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                guard let self, AppState.shared.sendNowPlayingStatus else { return }
+                self.handleNowPlayingUpdate(self.currentInfo)
             }
             .store(in: &cancellables)
     }
@@ -103,6 +115,7 @@ class MacInfoSyncManager: ObservableObject {
             self.isPlaying = false
             self.artworkBase64 = ""
             self.lastSentInfo = nil
+            self.currentInfo = nil
             self.lastSentSnapshot = nil
             self.lastSentArtworkHash = nil
         }
@@ -127,6 +140,7 @@ class MacInfoSyncManager: ObservableObject {
 
     private func handleNowPlayingUpdate(_ info: NowPlayingInfo?) {
         guard AppState.shared.device != nil else { return }
+        currentInfo = info
 
         guard let info = info else {
             sendDeviceStatusWithoutMusic()
@@ -135,6 +149,14 @@ class MacInfoSyncManager: ObservableObject {
 
         let ownBundleId = Bundle.main.bundleIdentifier ?? ""
         if let bundleId = info.bundleIdentifier, !ownBundleId.isEmpty, bundleId == ownBundleId {
+            sendDeviceStatusWithoutMusic()
+            return
+        }
+
+        NowPlayingFilter.shared.remember(info.bundleIdentifier)
+        guard NowPlayingFilter.shared.isAllowed(info.bundleIdentifier) else {
+            // Forget the last song too, or the next battery update would send it again
+            lastSentInfo = nil
             sendDeviceStatusWithoutMusic()
             return
         }

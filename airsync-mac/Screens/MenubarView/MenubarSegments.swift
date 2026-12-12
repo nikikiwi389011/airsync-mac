@@ -9,6 +9,7 @@ import SwiftUI
 
 struct TopSegmentView: View {
     @ObservedObject var appState = AppState.shared
+    @ObservedObject private var island = IslandStore.shared
     let toolButtonSize: CGFloat
     let openAndFocusMainWindow: () -> Void
     
@@ -152,6 +153,19 @@ struct TopSegmentView: View {
                         circleSize: toolButtonSize
                     ) {
                         appState.silenceAllNotifications.toggle()
+                    }
+
+                    if let phone = island.phone {
+                        GlassButtonView(
+                            label: L("menu.findPhone"),
+                            systemImage: phone.ringing ? "bell.and.waves.left.and.right.fill" : "bell.and.waves.left.and.right",
+                            iconOnly: true,
+                            primary: phone.ringing,
+                            circleSize: toolButtonSize
+                        ) {
+                            IslandClient.shared.ring(!phone.ringing)
+                        }
+                        .help(phone.ringing ? L("menu.stopRinging") : L("menu.findPhone"))
                     }
 
                     if appState.adbConnected {
