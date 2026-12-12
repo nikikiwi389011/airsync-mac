@@ -452,8 +452,10 @@ struct ADBConnector {
         let alwaysOnTop = UserDefaults.standard.scrcpyOnTop
         let stayAwake = UserDefaults.standard.stayAwake
         let turnScreenOff = UserDefaults.standard.turnScreenOff
-        // While sound is merged, mirroring with sound would play it twice.
-        let noAudio = UserDefaults.standard.noAudio || AudioShare.shared.state != .off
+        // AudioShare plays the phone's sound itself, as it can also be merged.
+        let isMuted = UserDefaults.standard.noAudio
+        let sharesAudio = !isMuted && AudioShare.shared.playsMirrorSound
+        let noAudio = isMuted || sharesAudio || AudioShare.shared.state != .off
         let manualPosition = UserDefaults.standard.manualPosition
         let manualPositionCoords = UserDefaults.standard.manualPositionCoords
         let continueApp = UserDefaults.standard.continueApp
@@ -545,6 +547,7 @@ struct ADBConnector {
                         let data = pipe.fileHandleForReading.readDataToEndOfFile()
                         let output = String(data: data, encoding: .utf8) ?? ""
                         DispatchQueue.main.async {
+                            if sharesAudio { AudioShare.shared.mirrorWindow(opened: false) }
                             AppState.shared.adbConnectionResult = "scrcpy exited:\n" + output
                             if process.terminationStatus != 0 {
                                 let lower = output.lowercased()
@@ -561,9 +564,12 @@ struct ADBConnector {
                     }
 
                     do {
+                        // Counted first, so it can't close before it opened.
+                        if sharesAudio { DispatchQueue.main.async { AudioShare.shared.mirrorWindow(opened: true) } }
                         try task.run()
                     } catch {
                         DispatchQueue.main.async {
+                            if sharesAudio { AudioShare.shared.mirrorWindow(opened: false) }
                             AppState.shared.adbConnectionResult = "Failed to start scrcpy: \(error.localizedDescription)"
                         }
                     }

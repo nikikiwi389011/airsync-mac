@@ -29,10 +29,11 @@ class ScrcpyServerManager: NSObject {
         try? cleanupPort.run()
         cleanupPort.waitUntilExit()
         
-        // Kill existing server process on device
+        // Kill existing server process on device. Only this app's own mirroring starts with these arguments, so
+        // scrcpy windows and the one playing the phone's sound keep going.
         let killProcess = Process()
         killProcess.executableURL = URL(fileURLWithPath: adbPath)
-        killProcess.arguments = ["-s", serial, "shell", "pkill -f com.genymobile.scrcpy.Server || true"]
+        killProcess.arguments = ["-s", serial, "shell", "pkill -f scrcpy.Server.4.1.tunnel_forward=true || true"]
         try? killProcess.run()
         killProcess.waitUntilExit()
         

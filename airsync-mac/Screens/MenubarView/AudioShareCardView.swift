@@ -9,15 +9,27 @@ import SwiftUI
 
 struct AudioShareCardView: View {
     @ObservedObject private var share = AudioShare.shared
+    /// For the pop-up: what just stopped, in case its headphones are gone.
+    var stopped: AudioShare.Target?
 
     var body: some View {
         Group {
+            if share.isPlayingMirror {
+                card(icon: "iphone", title: L("audioShare.mirror"), text: share.problem ?? L("audioShare.sharing.mac"), button: L("audioShare.stop")) {
+                    share.setMirrorSound(false)
+                }
+            } else if share.isMirroring, !share.isMerged, share.mirrorStopped || share.problem != nil, share.target?.direction != .toMac {
+                card(icon: "iphone", title: L("audioShare.mirror"), text: share.problem ?? L("audioShare.mirror.stopped"), button: L("audioShare.mirror.start")) {
+                    share.setMirrorSound(true)
+                }
+            }
+
             if share.state == .muted {
                 card(icon: "speaker.slash.fill", title: L("audioShare.muted"), text: L("audioShare.muted.text"), button: L("audioShare.unmute")) {
                     share.unmute()
                 }
             } else if let target = share.target, share.isEnabled {
-                if share.state == .sharing {
+                if share.isMerged, share.state == .sharing {
                     let text = L(target.direction == .toPhone ? "audioShare.sharing.phone" : share.isWaiting ? "audioShare.waiting" : "audioShare.sharing.mac")
                     card(icon: "headphones", title: target.name, text: share.problem ?? text, button: L("audioShare.stop")) {
                         share.setMerged(false)
@@ -29,6 +41,14 @@ struct AudioShareCardView: View {
                         share.setMerged(true)
                     }
                 }
+            }
+
+            if let stopped, share.target == nil, share.state == .off, !share.isMirroring {
+                card(
+                    icon: stopped.isMirror ? "iphone" : "headphones",
+                    title: stopped.isMirror ? L("audioShare.mirror") : stopped.name,
+                    text: L(stopped.isMirror ? "audioShare.mirror.stopped" : "audioShare.available")
+                )
             }
         }
         .animation(.interpolatingSpring(stiffness: 200, damping: 30), value: share.state)

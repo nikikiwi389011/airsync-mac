@@ -3,7 +3,8 @@
 //  airsync-mac
 //
 //  Asks whether to merge both devices' sound when headphones connect to either one. It floats below the menu bar
-//  without taking the keyboard, and goes away if the headphones do.
+//  without taking the keyboard, and goes away if the headphones do. The menu's card shows up in the same place for
+//  a moment when merging starts or stops.
 //
 
 import AppKit
@@ -15,19 +16,41 @@ final class AudioSharePrompt {
     static let shared = AudioSharePrompt()
 
     private var panel: NSPanel?
-    private var observer: AnyCancellable?
+    private var observers: Set<AnyCancellable> = []
+    private var connection: AudioShare.Target?
+    private var hideTask: Task<Void, Never>?
 
     func start() {
-        observer = AudioShare.shared.$question
+        AudioShare.shared.$question
             .removeDuplicates()
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] in self?.show($0) }
+            .sink { [weak self] in self?.show($0.map { AudioSharePromptView(target: $0) }) }
+            .store(in: &observers)
+        // Long enough that a quick restart doesn't count.
+        AudioShare.shared.objectWillChange
+            .debounce(for: .milliseconds(700), scheduler: DispatchQueue.main)
+            .sink { [weak self] _ in self?.connectionChanged() }
+            .store(in: &observers)
     }
 
-    private func show(_ target: AudioShare.Target?) {
+    private func connectionChanged() {
+        let next = AudioShare.shared.connection
+        guard next != connection else { return }
+        let last = connection
+        connection = next
+        guard AudioShare.shared.question == nil else { return }
+        show(AudioSharePopup(stopped: next == nil ? last : nil))
+        hideTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(4))
+            if !Task.isCancelled { self?.show(nil as AudioSharePopup?) }
+        }
+    }
+
+    private func show(_ content: (some View)?) {
+        hideTask?.cancel()
         panel?.orderOut(nil)
         panel = nil
-        guard let target, let screen = NSScreen.main ?? NSScreen.screens.first else { return }
+        guard let content, let screen = NSScreen.main ?? NSScreen.screens.first else { return }
 
         let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.level = .statusBar
@@ -37,13 +60,24 @@ final class AudioSharePrompt {
         panel.hasShadow = false
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
-        let view = NSHostingView(rootView: AudioSharePromptView(target: target))
+        let view = NSHostingView(rootView: content)
         panel.contentView = view
         let size = view.fittingSize
         let area = screen.visibleFrame
         panel.setFrame(NSRect(x: area.maxX - size.width, y: area.maxY - size.height, width: size.width, height: size.height), display: true)
         panel.orderFrontRegardless()
         self.panel = panel
+    }
+}
+
+private struct AudioSharePopup: View {
+    let stopped: AudioShare.Target?
+
+    var body: some View {
+        VStack(spacing: 6) { AudioShareCardView(stopped: stopped) }
+            .frame(width: 320)
+            .padding(16)
+            .environment(\.controlActiveState, .key)
     }
 }
 

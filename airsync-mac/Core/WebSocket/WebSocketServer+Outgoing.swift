@@ -255,6 +255,7 @@ extension WebSocketServer {
     func sendAudioStatus(_ status: AudioShareStatus) {
         sendMessage(type: "audioStatus", data: [
             "state": status.state, "name": status.name, "toPhone": status.toPhone, "problem": status.problem,
+            "mirror": status.mirror,
         ])
     }
 
@@ -262,6 +263,8 @@ extension WebSocketServer {
     /// Mac only starts once the phone plays something, so the phone should hold it until then.
     func setPhoneSoundHere(_ on: Bool, pause: Bool = false, waiting: Bool = false) {
         sendMessage(type: "audioToMac", data: ["on": on, "pause": pause, "waiting": waiting])
+        // The phone's volume keys change this one from now on.
+        if on, !waiting { sendMacVolumeUpdate(level: MacRemoteManager.shared.getVolume()) }
     }
 
     // MARK: - Volume Controls
