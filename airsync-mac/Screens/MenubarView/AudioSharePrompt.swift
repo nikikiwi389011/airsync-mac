@@ -4,7 +4,7 @@
 //
 //  Asks whether to merge both devices' sound when headphones connect to either one. It floats below the menu bar
 //  without taking the keyboard, and goes away if the headphones do. The menu's card shows up in the same place for
-//  a moment when merging starts or stops.
+//  a moment when merging starts or stops. Neither shows while the menu is open, as it has the same card.
 //
 
 import AppKit
@@ -21,10 +21,17 @@ final class AudioSharePrompt {
     private var hideTask: Task<Void, Never>?
 
     func start() {
+        // A question that's still open comes back once the menu closes.
         AudioShare.shared.$question
+            .combineLatest(AppState.shared.$isMenubarWindowOpen) { $1 ? nil : $0 }
             .removeDuplicates()
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in self?.show($0.map { AudioSharePromptView(target: $0) }) }
+            .store(in: &observers)
+        AppState.shared.$isMenubarWindowOpen
+            .filter { $0 }
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.show(nil as AudioSharePopup?) }
             .store(in: &observers)
         // Long enough that a quick restart doesn't count.
         AudioShare.shared.objectWillChange
@@ -38,7 +45,7 @@ final class AudioSharePrompt {
         guard next != connection else { return }
         let last = connection
         connection = next
-        guard AudioShare.shared.question == nil else { return }
+        guard AudioShare.shared.question == nil, !AppState.shared.isMenubarWindowOpen else { return }
         show(AudioSharePopup(stopped: next == nil ? last : nil))
         hideTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(4))
