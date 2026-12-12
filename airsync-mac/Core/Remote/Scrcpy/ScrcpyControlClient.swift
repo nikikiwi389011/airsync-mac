@@ -36,12 +36,54 @@ class ScrcpyControlClient {
     func disconnect() {
         connection?.cancel()
         connection = nil
+        hasKeyboard = false
+    }
+
+    // MARK: - Keyboard
+
+    /// Whether the phone has the virtual keyboard. Without it, keys are sent as key events.
+    private(set) var hasKeyboard = false
+    private let keyboardId: UInt16 = 1
+
+    func addKeyboard() {
+        let name = Data("AirSync".utf8)
+        var data = Data([12]) // Type 12: Create UHID device
+        for value in [keyboardId, 0, 0] as [UInt16] { // ID, vendor and product
+            withUnsafeBytes(of: value.bigEndian) { data.append(contentsOf: $0) }
+        }
+        data.append(UInt8(name.count))
+        data.append(name)
+        withUnsafeBytes(of: UInt16(ScrcpyKeyboard.descriptor.count).bigEndian) { data.append(contentsOf: $0) }
+        data.append(ScrcpyKeyboard.descriptor)
+        send(data: data)
+        hasKeyboard = true
+    }
+
+    /// The phone doesn't allow it.
+    func keyboardFailed() {
+        hasKeyboard = false
+    }
+
+    func sendKeyboardInput(_ report: Data) {
+        guard hasKeyboard else { return }
+        var data = Data([13]) // Type 13: UHID input
+        withUnsafeBytes(of: keyboardId.bigEndian) { data.append(contentsOf: $0) }
+        withUnsafeBytes(of: UInt16(report.count).bigEndian) { data.append(contentsOf: $0) }
+        data.append(report)
+        send(data: data)
+    }
+
+    // MARK: - Screen
+
+    /// Only the phone's own screen. What's on it can still be mirrored, and the server turns it back on at the end.
+    func setScreenPower(_ on: Bool) {
+        send(data: Data([10, on ? 1 : 0])) // Type 10: Set display power
     }
     
     func sendTouchEvent(action: UInt8, x: UInt32, y: UInt32, width: UInt16, height: UInt16) {
         var data = Data()
         data.append(2) // Type 2: Inject touch event
-        data.append(action) // 0: down, 1: up, 2: move
+        data.append(action) // 0: down, 1: up, 2: move, 7: the mouse moved without a button down
         
         // Pointer ID (8 bytes) - typically 0xFFFFFFFFFFFFFFFF for single touch/mouse
         let pointerId: UInt64 = 0xFFFFFFFFFFFFFFFF
@@ -64,7 +106,7 @@ class ScrcpyControlClient {
         withUnsafeBytes(of: actionButton.bigEndian) { data.append(contentsOf: $0) }
         
         // Buttons (4 bytes)
-        let buttons: UInt32 = action == 1 ? 0 : 1 // 1 for primary button
+        let buttons: UInt32 = action == 1 || action == 7 ? 0 : 1 // 1 for primary button
         withUnsafeBytes(of: buttons.bigEndian) { data.append(contentsOf: $0) }
         
         send(data: data)

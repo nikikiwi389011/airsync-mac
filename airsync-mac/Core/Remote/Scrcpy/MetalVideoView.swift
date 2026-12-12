@@ -29,6 +29,51 @@ struct MetalVideoView: NSViewRepresentable {
     class ScrcpyMTKView: MTKView {
         var streamClient: ScrcpyStreamClient?
         
+        private let keyboard = ScrcpyKeyboard()
+        private var hoverArea: NSTrackingArea?
+
+        // Lets the phone highlight what's under the pointer, like with a mouse of its own.
+        override func updateTrackingAreas() {
+            super.updateTrackingAreas()
+            if let hoverArea { removeTrackingArea(hoverArea) }
+            let area = NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self)
+            addTrackingArea(area)
+            hoverArea = area
+        }
+
+        override func mouseMoved(with event: NSEvent) { sendTouchEvent(action: 7, event: event) }
+
+        /// Moves the pointer to the corner, or the last thing under it would stay highlighted.
+        override func mouseExited(with event: NSEvent) {
+            guard NSEvent.pressedMouseButtons == 0, let client = streamClient, client.videoWidth > 0 else { return }
+            ScrcpyControlClient.shared.sendTouchEvent(
+                action: 7, x: 0, y: 0, width: UInt16(client.videoWidth), height: UInt16(client.videoHeight)
+            )
+        }
+
+        override func viewWillMove(toWindow newWindow: NSWindow?) {
+            super.viewWillMove(toWindow: newWindow)
+            NotificationCenter.default.removeObserver(self, name: NSWindow.didResignKeyNotification, object: nil)
+            if let newWindow {
+                NotificationCenter.default.addObserver(
+                    self, selector: #selector(releaseKeys), name: NSWindow.didResignKeyNotification, object: newWindow
+                )
+            }
+        }
+
+        override func resignFirstResponder() -> Bool {
+            releaseKeys()
+            return super.resignFirstResponder()
+        }
+
+        /// This doesn't hear about keys let go elsewhere.
+        @objc private func releaseKeys() { keyboard.releaseAll() }
+
+        override func flagsChanged(with event: NSEvent) {
+            keyboard.flagsChanged(event)
+            super.flagsChanged(with: event)
+        }
+
         override func mouseDown(with event: NSEvent) {
             window?.makeFirstResponder(self)
             sendTouchEvent(action: 0, event: event)
@@ -38,6 +83,10 @@ struct MetalVideoView: NSViewRepresentable {
         
         // Keyboard event handling
         override func keyDown(with event: NSEvent) {
+            if ScrcpyControlClient.shared.hasKeyboard {
+                if !keyboard.keyDown(event, androidKeycode: androidKeycode(for: event.keyCode)) { super.keyDown(with: event) }
+                return
+            }
             if let keycode = androidKeycode(for: event.keyCode) {
                 var metaState: UInt32 = 0
                 let flags = event.modifierFlags
@@ -62,6 +111,10 @@ struct MetalVideoView: NSViewRepresentable {
         }
         
         override func keyUp(with event: NSEvent) {
+            if ScrcpyControlClient.shared.hasKeyboard {
+                if !keyboard.keyUp(event, androidKeycode: androidKeycode(for: event.keyCode)) { super.keyUp(with: event) }
+                return
+            }
             if let keycode = androidKeycode(for: event.keyCode) {
                 var metaState: UInt32 = 0
                 let flags = event.modifierFlags

@@ -118,12 +118,21 @@ class ScrcpyServerManager: NSObject {
             serverArgs.append("max_size=1440")
         }
         
-        process.arguments = [
-            "-s", serial,
-            "shell",
-            "CLASSPATH=\(serverRemotePath)",
-            "app_process", "/", "com.genymobile.scrcpy.Server", "4.1"
-        ] + serverArgs
+        if UserDefaults.standard.stayAwake { serverArgs.append("stay_awake=true") }
+        // Nobody sees it's about to lock while its screen is off.
+        if UserDefaults.standard.turnScreenOff { serverArgs.append("keep_active=true") }
+
+        // Android can show its on-screen keyboard along with a physical one, like the one ScrcpyKeyboard adds. That's
+        // off until the server ends, and the phone puts it back itself in case this Mac is gone by then.
+        let setting = "secure show_ime_with_hard_keyboard"
+        let saved = "/data/local/tmp/airsync-keyboard-setting"
+        let server = (["CLASSPATH=\(serverRemotePath)", "app_process", "/", "com.genymobile.scrcpy.Server", "4.1"] + serverArgs)
+            .joined(separator: " ")
+        process.arguments = ["-s", serial, "shell", """
+            trap '' HUP PIPE; [ -f \(saved) ] || settings get \(setting) > \(saved); settings put \(setting) 0; \
+            \(server); \
+            old=$(cat \(saved)); if [ "$old" = null ]; then settings delete \(setting); else settings put \(setting) "$old"; fi; rm -f \(saved)
+            """]
         
         self.adbProcess = process
         self.launchCompletion = completion
@@ -151,6 +160,10 @@ class ScrcpyServerManager: NSObject {
                         }
                     }
                     
+                    if trimmed.lowercased().contains("uhid"), trimmed.contains("ERROR") || trimmed.contains("Exception") {
+                        DispatchQueue.main.async { ScrcpyControlClient.shared.keyboardFailed() }
+                    }
+
                     // Detect failure
                     if trimmed.contains("ERROR:") || trimmed.contains("Exception") {
                         print("[ScrcpyServerManager] Server reported error: \(trimmed)")
@@ -258,6 +271,8 @@ class ScrcpyServerManager: NSObject {
                     }
                     streamClient.connect()
                     ScrcpyControlClient.shared.connect()
+                    ScrcpyControlClient.shared.addKeyboard()
+                    if UserDefaults.standard.turnScreenOff { ScrcpyControlClient.shared.setScreenPower(false) }
                     completion(true, nil)
                 }
             }
