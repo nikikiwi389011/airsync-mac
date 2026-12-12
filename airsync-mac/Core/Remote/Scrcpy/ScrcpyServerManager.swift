@@ -15,8 +15,11 @@ class ScrcpyServerManager: NSObject {
     private let serverPort: Int = 1234
     
     private var adbProcess: Process?
+    /// The phone can be listed twice, so adb needs to know which one.
+    private var serial: String?
     
     func startServer(serial: String, desktopMode: Bool = false, completion: @escaping (Bool) -> Void) {
+        self.serial = serial
         let adbPath = ADBConnector.findExecutable(named: "adb", fallbackPaths: ADBConnector.possibleADBPaths) ?? "/opt/homebrew/bin/adb"
         
         // Step 0: Cleanup previous instances and port forwards
@@ -214,7 +217,7 @@ class ScrcpyServerManager: NSObject {
         let adbPath = ADBConnector.findExecutable(named: "adb", fallbackPaths: ADBConnector.possibleADBPaths) ?? "/opt/homebrew/bin/adb"
         let process = Process()
         process.executableURL = URL(fileURLWithPath: adbPath)
-        process.arguments = ["forward", "--remove", "tcp:\(serverPort)"]
+        process.arguments = (serial.map { ["-s", $0] } ?? []) + ["forward", "--remove", "tcp:\(serverPort)"]
         
         do {
             try process.run()
