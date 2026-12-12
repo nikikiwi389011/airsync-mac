@@ -39,6 +39,11 @@ nonisolated struct PhoneAudioAnswer: Decodable {
     let toPhone: Bool
 }
 
+/// The phone's volume keys, while its sound plays here.
+nonisolated struct PhoneVolumeChange: Decodable {
+    let steps: Int
+}
+
 /// What the phone shows about merged sound.
 nonisolated struct AudioShareStatus: Equatable {
     /// "ask", "playing", "ready", "separate" or "none"
@@ -224,6 +229,14 @@ final class AudioShare: ObservableObject {
         } else {
             setMerged(answer.merge)
         }
+    }
+
+    /// Changes this Mac's volume in the same 16 steps as its own keys.
+    func phoneChangedVolume(_ change: PhoneVolumeChange) {
+        guard state == .sharing, active?.direction == .toMac else { return }
+        let manager = MacRemoteManager.shared
+        let step = (Double(manager.getVolume()) / 6.25).rounded() + Double(change.steps)
+        manager.setVolume(Int((min(max(step, 0), 16) * 6.25).rounded()))
     }
 
     private func sendStatus() {

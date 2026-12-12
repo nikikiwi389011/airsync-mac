@@ -84,6 +84,8 @@ extension WebSocketServer {
             if let ready: PhoneAudioReady = decode(message) { AudioShare.shared.phoneReady(ready) }
         case .audioAnswer:
             if let answer: PhoneAudioAnswer = decode(message) { AudioShare.shared.phoneAnswered(answer) }
+        case .audioVolume:
+            if let change: PhoneVolumeChange = decode(message) { AudioShare.shared.phoneChangedVolume(change) }
         case .volumeControlResponse:
             handleVolumeControlResponse(message)
         case .volumeControl, .macVolume, .toggleAppNotif, .browseLs, .wakeUpRequest, .macMediaControlResponse, .macInfo, .callControl, .pong:

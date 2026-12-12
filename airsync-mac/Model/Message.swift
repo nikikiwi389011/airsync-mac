@@ -53,6 +53,7 @@ enum MessageType: String, Codable {
     case audioOutput
     case audioReady
     case audioAnswer
+    case audioVolume
 }
 
 struct Message: Codable {
