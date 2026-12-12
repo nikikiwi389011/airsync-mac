@@ -235,8 +235,11 @@ struct ADBConnector {
     }
 
     private static func discoverADBPorts(adbPath: String, ip: String, completion: @escaping ([UInt16]) -> Void) {
+        // The announcements come and go, so adb can be connected already without one.
+        runADBCommand(adbPath: adbPath, arguments: ["devices"], completion: { devices in
         runADBCommand(adbPath: adbPath, arguments: ["mdns", "services"], completion: { output in
-            let lines = output.components(separatedBy: .newlines)
+            let connected = devices.components(separatedBy: .newlines).filter { $0.hasPrefix("\(ip):") && $0.hasSuffix("device") }
+            let lines = connected + output.components(separatedBy: .newlines)
             var ports: [UInt16] = []
             
             for line in lines {
@@ -254,6 +257,7 @@ struct ADBConnector {
                 }
             }
             completion(ports)
+        })
         })
     }
 
