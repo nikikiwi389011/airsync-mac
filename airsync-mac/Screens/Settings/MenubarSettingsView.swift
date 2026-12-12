@@ -199,53 +199,42 @@ struct MenubarSettingsView: View {
                 VStack(spacing: 12) {
 
                     HStack {
-                        Label(L("settings.menubar.island"), systemImage: "timer")
+                        Label(L("settings.menubar.islandInMenuBar"), systemImage: "timer")
                         Spacer()
-                        Toggle("", isOn: $island.isEnabled)
+                        Toggle("", isOn: $island.showInMenuBar)
                             .toggleStyle(.switch)
                     }
                     .help(L("settings.menubar.island.info"))
 
-                    if island.isEnabled {
-                        HStack {
-                            Label(L("settings.menubar.islandInMenuBar"), systemImage: "menubar.rectangle")
-                            Spacer()
-                            Toggle("", isOn: $island.showInMenuBar)
-                                .toggleStyle(.switch)
+                    HStack {
+                        Label(L("settings.focusSync"), systemImage: "moon")
+                        Button(action: { showFocusInfo = true }) {
+                            Image(systemName: "info.circle")
+                                .foregroundStyle(.secondary)
                         }
-                        .transition(.opacity.combined(with: .move(edge: .top)))
-
-                        HStack {
-                            Label(L("settings.focusSync"), systemImage: "moon")
-                            Button(action: { showFocusInfo = true }) {
-                                Image(systemName: "info.circle")
-                                    .foregroundStyle(.secondary)
-                            }
-                            .buttonStyle(.plain)
-                            .alert(L("settings.focusSync"), isPresented: $showFocusInfo) {
-                                Button("OK", role: .cancel) {}
-                            } message: {
-                                Text(L("settings.focusSync.info"))
-                            }
-                            Spacer()
-                            Toggle("", isOn: $focus.isEnabled)
-                                .toggleStyle(.switch)
+                        .buttonStyle(.plain)
+                        .alert(L("settings.focusSync"), isPresented: $showFocusInfo) {
+                            Button("OK", role: .cancel) {}
+                        } message: {
+                            Text(L("settings.focusSync.info"))
                         }
-
-                        if focus.isEnabled {
-                            shortcutPicker(L("settings.focusSync.on"), selection: $focus.onShortcut)
-                                .onAppear { focus.loadShortcuts() }
-                            shortcutPicker(L("settings.focusSync.off"), selection: $focus.offShortcut)
-                            if let problem = focus.problem {
-                                Text(problem)
-                                    .font(.footnote)
-                                    .foregroundStyle(.red)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .padding(.leading, 24)
-                            }
-                        }
+                        Spacer()
+                        Toggle("", isOn: $focus.isEnabled)
+                            .toggleStyle(.switch)
                     }
 
+                    if focus.isEnabled {
+                        shortcutPicker(L("settings.focusSync.on"), selection: $focus.onShortcut)
+                            .onAppear { focus.loadShortcuts() }
+                        shortcutPicker(L("settings.focusSync.off"), selection: $focus.offShortcut)
+                        if let problem = focus.problem {
+                            Text(problem)
+                                .font(.footnote)
+                                .foregroundStyle(.red)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.leading, 24)
+                        }
+                    }
                 }
                 .padding()
                 .glassBoxIfAvailable(radius: 18)
@@ -349,7 +338,6 @@ struct MenubarSettingsView: View {
             .animation(.spring(), value: appState.menubarNotificationStyle)
             .animation(.spring(), value: appState.menubarUnreadBadgeStyle)
             .animation(.spring(), value: appState.showMenubarCallDetails)
-            .animation(.spring(), value: island.isEnabled)
             .animation(.spring(), value: focus.isEnabled)
         }
     }

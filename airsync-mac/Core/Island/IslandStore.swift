@@ -2,7 +2,8 @@
 //  IslandStore.swift
 //  airsync-mac
 //
-//  The Island items shown now, with their icons.
+//  What AirSync on the phone adds to the menu: Essentials' Island items with their icons, Do Not Disturb,
+//  ringing, and the volume while it changes.
 //
 
 import AppKit
@@ -16,30 +17,30 @@ final class IslandStore: ObservableObject {
     @Published private(set) var items: [IslandItem] = []
     @Published private(set) var icons: [String: NSImage] = [:]
 
-    /// nil while Essentials isn't connected.
-    @Published private(set) var phone: PhoneStatus?
+    /// nil while disconnected, or if AirSync on the phone doesn't send it.
+    @Published private(set) var phone: PhoneState?
 
     /// Set for a moment after a shortcut changes the phone's volume, to show it in the menu bar.
     @Published private(set) var volume: PhoneVolume?
     private var volumeTask: Task<Void, Never>?
-    private var nextStatus: AnyCancellable?
 
-    @Published var isEnabled: Bool {
-        didSet { UserDefaults.standard.set(isEnabled, forKey: "islandEnabled") }
-    }
     @Published var showInMenuBar: Bool {
         didSet { UserDefaults.standard.set(showInMenuBar, forKey: "islandShowInMenuBar") }
     }
 
     /// Phone clock minus Mac clock, in milliseconds.
     private var clockOffset: Double = 0
-    // Clears the cards if the phone doesn't come back.
-    private var clearTask: Task<Void, Never>?
+    private var deviceObserver: AnyCancellable?
 
     private init() {
         let defaults = UserDefaults.standard
-        isEnabled = defaults.object(forKey: "islandEnabled") as? Bool ?? true
         showInMenuBar = defaults.object(forKey: "islandShowInMenuBar") as? Bool ?? true
+        // The phone sends everything again when it reconnects.
+        deviceObserver = AppState.shared.$device
+            .map { $0 == nil }
+            .removeDuplicates()
+            .filter { $0 }
+            .sink { [weak self] _ in self?.clear() }
     }
 
     func phoneNow(_ date: Date = Date()) -> Double {
@@ -70,15 +71,11 @@ final class IslandStore: ObservableObject {
     }
 
     func setItems(_ next: [IslandItem], phoneTime: Double) {
-        clearTask?.cancel()
-        clearTask = nil
         clockOffset = phoneTime - Date().timeIntervalSince1970 * 1000
         if items != next { items = next }
     }
 
-    func setPhone(_ next: PhoneStatus) {
-        clearTask?.cancel()
-        clearTask = nil
+    func setPhone(_ next: PhoneState) {
         if phone != next { phone = next }
         FocusSync.shared.phoneChanged(next.dnd)
     }
@@ -92,45 +89,10 @@ final class IslandStore: ObservableObject {
         }
     }
 
-    /// Without Essentials, AirSync's next status has the new volume.
-    func showVolumeFromNextStatus() {
-        nextStatus = AppState.shared.$status
-            .dropFirst()
-            .compactMap { $0?.music }
-            .first()
-            .timeout(.seconds(2), scheduler: DispatchQueue.main)
-            .sink { [weak self] music in
-                self?.showVolume(PhoneVolume(level: music.volume, muted: music.isMuted))
-            }
-    }
-
-    /// The song by this name on the phone, if its app says whether it's liked.
-    func song(titled title: String) -> PhoneStatus.Song? {
-        phone?.media.first { $0.title == title }
-    }
-
-    func toggleLike(_ song: PhoneStatus.Song) {
-        IslandClient.shared.setLiked(!song.liked, song: song)
-        // Shown right away. The phone then sends the real state.
-        if let index = phone?.media.firstIndex(of: song) { phone?.media[index].liked.toggle() }
-    }
-
-    /// ADB sometimes drops for a moment, so the cards stay for a few seconds unless the phone itself has gone.
-    func disconnected() {
-        clearTask?.cancel()
-        clearTask = nil
-        guard isEnabled, AppState.shared.device != nil, phone != nil || !items.isEmpty else { return clear() }
-        clearTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(8))
-            if !Task.isCancelled { self?.clear() }
-        }
-    }
-
     private func clear() {
         items = []
         phone = nil
         FocusSync.shared.phoneChanged(nil)
-        // The phone sends every icon again on the next connection.
         icons = [:]
     }
 }

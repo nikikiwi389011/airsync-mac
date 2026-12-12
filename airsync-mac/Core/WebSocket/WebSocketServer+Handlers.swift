@@ -68,6 +68,18 @@ extension WebSocketServer {
             handleBrowseData(message)
         case .userDisconnected:
             handleUserDisconnected()
+        case .phoneState:
+            if let state: PhoneState = decode(message) { IslandStore.shared.setPhone(state) }
+        case .islandIcon:
+            if let icon: IslandIcon = decode(message), let png = Data(base64Encoded: icon.png) {
+                IslandStore.shared.setIcon(icon.id, png: png)
+            }
+        case .islandItems:
+            if let list: IslandItems = decode(message) {
+                IslandStore.shared.setItems(list.items, phoneTime: list.now)
+            }
+        case .volumeControlResponse:
+            handleVolumeControlResponse(message)
         case .volumeControl, .macVolume, .toggleAppNotif, .browseLs, .wakeUpRequest, .macMediaControlResponse, .macInfo, .callControl, .pong:
             // Outgoing or unexpected messages
             break
@@ -75,6 +87,34 @@ extension WebSocketServer {
     }
 
     // MARK: - Private Handlers
+
+    private struct IslandIcon: Decodable {
+        let id: String
+        let png: String
+    }
+
+    private struct IslandItems: Decodable {
+        let now: Double
+        let items: [IslandItem]
+    }
+
+    private func decode<T: Decodable>(_ message: Message) -> T? {
+        // JSONSerialization crashes on anything that isn't an object or array.
+        guard JSONSerialization.isValidJSONObject(message.data.value) else { return nil }
+        do {
+            return try JSONDecoder().decode(T.self, from: JSONSerialization.data(withJSONObject: message.data.value))
+        } catch {
+            print("[websocket] Unreadable \(message.type): \(error)")
+            return nil
+        }
+    }
+
+    private func handleVolumeControlResponse(_ message: Message) {
+        // The slider already shows the volume it sets.
+        guard let data = message.data.value as? [String: Any], data["action"] as? String != "setVolume",
+              let level = data["volume"] as? Int, let muted = data["isMuted"] as? Bool else { return }
+        IslandStore.shared.showVolume(PhoneVolume(level: level, muted: muted))
+    }
 
     /// Processes initial device handshake.
     /// Handles device registration, wallpaper syncing, and IP conflict resolution for local network priority.

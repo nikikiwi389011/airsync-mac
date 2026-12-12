@@ -70,7 +70,6 @@ private struct MediaSeekbarView: View {
 
 struct MediaPlayerView: View {
     var music: DeviceStatus.Music
-    @ObservedObject private var island = IslandStore.shared
     @State private var showingPlusPopover = false
 
     private var hasSeekbar: Bool {
@@ -107,17 +106,7 @@ struct MediaPlayerView: View {
 
                             // Media control buttons
                             HStack {
-                                if music.likeStatus != "none", let song = island.song(titled: music.title) {
-                                    // Essentials reads the state from the player's own button. AirSync only
-                                    // looks at the song's rating, which Spotify leaves out.
-                                    GlassButtonView(
-                                        label: "",
-                                        systemImage: song.liked ? "heart.fill" : "heart",
-                                        iconOnly: true,
-                                        action: { island.toggleLike(song) }
-                                    )
-                                    .help(song.liked ? "Unlike" : "Like")
-                                } else if music.likeStatus == "liked" || music.likeStatus == "not_liked" {
+                                if music.likeStatus == "liked" || music.likeStatus == "not_liked" {
                                     GlassButtonView(
                                         label: "",
                                         systemImage: {

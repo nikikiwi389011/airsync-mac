@@ -90,7 +90,7 @@ struct IslandCardView: View {
 
     private func actionButton(_ index: Int) -> some View {
         GlassButtonView(label: item.actions[index]) {
-            IslandClient.shared.press(index, on: item)
+            WebSocketServer.shared.pressIslandButton(index, on: item)
         }
     }
 

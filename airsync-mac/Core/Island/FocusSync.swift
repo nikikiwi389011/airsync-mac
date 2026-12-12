@@ -7,7 +7,8 @@
 //  macOS doesn't let apps read or change Focus, but Shortcuts can do both:
 //  - Two automations tell AirSync when it changes, by opening airsync-island://focus/on and /off.
 //  - Two shortcuts, chosen in settings, turn it on and off.
-//  The phone's state comes from Essentials, and ADB changes it.
+//  The phone's state comes from AirSync there. ADB changes it, because Android only lets an app turn off Do Not
+//  Disturb if that app turned it on.
 //
 
 import Combine
@@ -88,7 +89,11 @@ final class FocusSync: ObservableObject {
 
     private func setPhone(_ on: Bool) {
         waitingForPhone = on
-        IslandClient.shared.setDoNotDisturb(on)
+        if let phone = Self.adbTarget() {
+            Task.detached {
+                _ = Self.run(["-s", phone.serial, "shell", "cmd", "notification", "set_dnd", on ? "priority" : "off"], with: phone.adb)
+            }
+        }
         waitTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(6))
             guard let self, !Task.isCancelled else { return }
@@ -98,6 +103,16 @@ final class FocusSync: ObservableObject {
             self.lastSynced = self.phone
             self.mac = self.phone
         }
+    }
+
+    /// nil while ADB isn't connected.
+    private static func adbTarget() -> (serial: String, adb: String)? {
+        let app = AppState.shared
+        guard app.adbConnected,
+              let adb = ADBConnector.findExecutable(named: "adb", fallbackPaths: ADBConnector.possibleADBPaths) else { return nil }
+        if app.adbConnectionMode == .wired { return app.selectedWiredSerial.map { ($0, adb) } }
+        let ip = app.adbConnectedIP.isEmpty ? (app.device?.ipAddress ?? "") : app.adbConnectedIP
+        return ip.isEmpty ? nil : ("\(ip):\(app.adbPort)", adb)
     }
 
     private func stopWaiting() {
@@ -139,9 +154,9 @@ final class FocusSync: ObservableObject {
         if offShortcut.isEmpty { offShortcut = guess("off") }
     }
 
-    nonisolated private static func run(_ arguments: [String]) -> (ok: Bool, output: String) {
+    nonisolated private static func run(_ arguments: [String], with executable: String = "/usr/bin/shortcuts") -> (ok: Bool, output: String) {
         let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/shortcuts")
+        process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = arguments
         let pipe = Pipe()
         process.standardOutput = pipe

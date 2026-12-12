@@ -35,9 +35,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Initialize Menu Bar Manager
         menuBarManager = MenuBarManager.shared
 
-        // Timers, live updates and more from Essentials on the phone
-        IslandClient.shared.start()
-
         // Initialize Quick Share
         _ = QuickShareManager.shared
 

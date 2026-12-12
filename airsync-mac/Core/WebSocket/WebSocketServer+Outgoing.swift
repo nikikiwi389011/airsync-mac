@@ -229,6 +229,18 @@ extension WebSocketServer {
         sendMediaAction(androidAction)
     }
 
+    // MARK: - Find my phone and Island
+
+    func ringPhone(_ on: Bool) {
+        sendMessage(type: "findPhone", data: ["on": on])
+    }
+
+    /// The title is sent too, so the phone can tell if the button has changed since.
+    func pressIslandButton(_ index: Int, on item: IslandItem) {
+        guard item.actions.indices.contains(index) else { return }
+        sendMessage(type: "islandAction", data: ["id": item.id, "action": index, "title": item.actions[index]])
+    }
+
     // MARK: - Volume Controls
 
     // These names are the ones the Android app accepts. Over Bluetooth it uses others (see sendOverBLE).

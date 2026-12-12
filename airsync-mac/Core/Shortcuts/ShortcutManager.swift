@@ -63,12 +63,12 @@ enum ShortcutManager {
         case AppShortcuts.desktopAlternate.id: return AppShortcutActions.desktopAlternate
         case AppShortcuts.mirrorHere.id: return AppShortcutActions.toggleMirrorHere
         case AppShortcuts.summon.id: return { SummonManager.shared.summonScreenshot() }
-        case AppShortcuts.phonePrevious.id: return { AppShortcutActions.phoneMedia { $0.skipPrevious() } }
-        case AppShortcuts.phonePlayPause.id: return { AppShortcutActions.phoneMedia { $0.togglePlayPause() } }
-        case AppShortcuts.phoneNext.id: return { AppShortcutActions.phoneMedia { $0.skipNext() } }
-        case AppShortcuts.phoneMute.id: return { AppShortcutActions.phoneVolume("mute") { $0.toggleMute() } }
-        case AppShortcuts.phoneVolumeDown.id: return { AppShortcutActions.phoneVolume("down") { $0.volumeDown() } }
-        case AppShortcuts.phoneVolumeUp.id: return { AppShortcutActions.phoneVolume("up") { $0.volumeUp() } }
+        case AppShortcuts.phonePrevious.id: return { AppShortcutActions.controlPhone { $0.skipPrevious() } }
+        case AppShortcuts.phonePlayPause.id: return { AppShortcutActions.controlPhone { $0.togglePlayPause() } }
+        case AppShortcuts.phoneNext.id: return { AppShortcutActions.controlPhone { $0.skipNext() } }
+        case AppShortcuts.phoneMute.id: return { AppShortcutActions.controlPhone { $0.toggleMute() } }
+        case AppShortcuts.phoneVolumeDown.id: return { AppShortcutActions.controlPhone { $0.volumeDown() } }
+        case AppShortcuts.phoneVolumeUp.id: return { AppShortcutActions.controlPhone { $0.volumeUp() } }
         default: return {}
         }
     }

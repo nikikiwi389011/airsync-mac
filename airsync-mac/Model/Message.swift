@@ -44,6 +44,11 @@ enum MessageType: String, Codable {
     // file browser
     case browseLs
     case browseData
+    // from the phone: Do Not Disturb, ringing, Essentials' Island, and the volume after changing it
+    case phoneState
+    case islandIcon
+    case islandItems
+    case volumeControlResponse
 }
 
 struct Message: Codable {

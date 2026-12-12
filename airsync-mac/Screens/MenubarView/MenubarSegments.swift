@@ -163,7 +163,7 @@ struct TopSegmentView: View {
                             primary: phone.ringing,
                             circleSize: toolButtonSize
                         ) {
-                            IslandClient.shared.ring(!phone.ringing)
+                            WebSocketServer.shared.ringPhone(!phone.ringing)
                         }
                         .help(phone.ringing ? L("menu.stopRinging") : L("menu.findPhone"))
                     }
