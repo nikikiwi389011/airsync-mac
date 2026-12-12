@@ -251,6 +251,19 @@ extension WebSocketServer {
         sendMessage(type: "audioStop", data: ["session": session])
     }
 
+    /// Shows the question or what's merged on the phone too.
+    func sendAudioStatus(_ status: AudioShareStatus) {
+        sendMessage(type: "audioStatus", data: [
+            "state": status.state, "name": status.name, "toPhone": status.toPhone, "problem": status.problem,
+        ])
+    }
+
+    /// Tells the phone whether its sound plays on this Mac, and whether to pause its media. `waiting` means this
+    /// Mac only starts once the phone plays something, so the phone should hold it until then.
+    func setPhoneSoundHere(_ on: Bool, pause: Bool = false, waiting: Bool = false) {
+        sendMessage(type: "audioToMac", data: ["on": on, "pause": pause, "waiting": waiting])
+    }
+
     // MARK: - Volume Controls
 
     // These names are the ones the Android app accepts. Over Bluetooth it uses others (see sendOverBLE).

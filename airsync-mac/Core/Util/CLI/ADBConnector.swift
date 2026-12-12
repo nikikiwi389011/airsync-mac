@@ -452,7 +452,8 @@ struct ADBConnector {
         let alwaysOnTop = UserDefaults.standard.scrcpyOnTop
         let stayAwake = UserDefaults.standard.stayAwake
         let turnScreenOff = UserDefaults.standard.turnScreenOff
-        let noAudio = UserDefaults.standard.noAudio
+        // While sound is merged, mirroring with sound would play it twice.
+        let noAudio = UserDefaults.standard.noAudio || AudioShare.shared.state != .off
         let manualPosition = UserDefaults.standard.manualPosition
         let manualPositionCoords = UserDefaults.standard.manualPositionCoords
         let continueApp = UserDefaults.standard.continueApp

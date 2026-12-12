@@ -52,6 +52,7 @@ enum MessageType: String, Codable {
     // from the phone: its headphones and calls, and where to send sound
     case audioOutput
     case audioReady
+    case audioAnswer
 }
 
 struct Message: Codable {

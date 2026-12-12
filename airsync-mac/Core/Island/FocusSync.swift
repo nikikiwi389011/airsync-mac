@@ -105,11 +105,15 @@ final class FocusSync: ObservableObject {
         }
     }
 
+    /// Looked up once, as finding it runs a program.
+    private static var adbPath: String?
+
     /// nil while ADB isn't connected.
-    private static func adbTarget() -> (serial: String, adb: String)? {
+    static func adbTarget() -> (serial: String, adb: String)? {
         let app = AppState.shared
-        guard app.adbConnected,
-              let adb = ADBConnector.findExecutable(named: "adb", fallbackPaths: ADBConnector.possibleADBPaths) else { return nil }
+        guard app.adbConnected else { return nil }
+        if adbPath == nil { adbPath = ADBConnector.findExecutable(named: "adb", fallbackPaths: ADBConnector.possibleADBPaths) }
+        guard let adb = adbPath else { return nil }
         if app.adbConnectionMode == .wired { return app.selectedWiredSerial.map { ($0, adb) } }
         let ip = app.adbConnectedIP.isEmpty ? (app.device?.ipAddress ?? "") : app.adbConnectedIP
         return ip.isEmpty ? nil : ("\(ip):\(app.adbPort)", adb)

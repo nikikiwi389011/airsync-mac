@@ -2,7 +2,7 @@
 //  AudioShareSettingsView.swift
 //  airsync-mac
 //
-//  Turns on playing this Mac's sound through the phone's headphones, and chooses which of its outputs count.
+//  Turns on merging both devices' sound, and changes what was chosen for each audio device.
 //
 
 import SwiftUI
@@ -27,18 +27,30 @@ struct AudioShareSettingsView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
 
-                ForEach(share.outputs.keys.sorted(), id: \.self) { name in
-                    Toggle(isOn: Binding(get: { share.outputs[name] ?? false }, set: { share.setOutput(name, allowed: $0) })) {
-                        Text(name).frame(maxWidth: .infinity, alignment: .leading)
+                ForEach(share.devices.sorted { $0.name < $1.name }) { device in
+                    HStack {
+                        Text(label(for: device))
+                        Spacer()
+                        Picker("", selection: Binding(get: { device.choice }, set: { share.setChoice($0, for: device) })) {
+                            Text(L("settings.audioShare.always")).tag(AudioShareChoice.always)
+                            Text(L("settings.audioShare.never")).tag(AudioShareChoice.never)
+                            Text(L("settings.audioShare.ask")).tag(AudioShareChoice.ask)
+                        }
+                        .labelsHidden()
+                        .fixedSize()
                     }
-                    .toggleStyle(.switch)
-                    .controlSize(.small)
                     .padding(.leading, 24)
                     .contextMenu {
-                        Button(L("settings.audioShare.forget")) { share.forgetOutput(name) }
+                        Button(L("settings.audioShare.forget")) { share.forget(device) }
                     }
                 }
             }
         }
+    }
+
+    /// Adds the end of the address if two devices share a name.
+    private func label(for device: RememberedAudioDevice) -> String {
+        guard let address = device.address, share.devices.filter({ $0.name == device.name }).count > 1 else { return device.name }
+        return "\(device.name) (\(address.suffix(5)))"
     }
 }

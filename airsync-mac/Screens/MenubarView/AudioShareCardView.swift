@@ -2,7 +2,7 @@
 //  AudioShareCardView.swift
 //  airsync-mac
 //
-//  Says where this Mac's sound is going when the phone has headphones, in the style of the Island cards.
+//  Says where sound is going when either device has headphones, in the style of the Island cards.
 //
 
 import SwiftUI
@@ -16,14 +16,17 @@ struct AudioShareCardView: View {
                 card(icon: "speaker.slash.fill", title: L("audioShare.muted"), text: L("audioShare.muted.text"), button: L("audioShare.unmute")) {
                     share.unmute()
                 }
-            } else if share.isAvailable, let name = share.phone?.output?.name {
+            } else if let target = share.target, share.isEnabled {
                 if share.state == .sharing {
-                    card(icon: "headphones", title: name, text: share.problem ?? L("audioShare.sharing"), button: L("audioShare.stop")) {
-                        share.setPaused(true)
+                    let text = L(target.direction == .toPhone ? "audioShare.sharing.phone" : share.isWaiting ? "audioShare.waiting" : "audioShare.sharing.mac")
+                    card(icon: "headphones", title: target.name, text: share.problem ?? text, button: L("audioShare.stop")) {
+                        share.setMerged(false)
                     }
+                } else if share.needsADB {
+                    card(icon: "headphones", title: target.name, text: L("audioShare.needsADB"))
                 } else {
-                    card(icon: "headphones", title: name, text: share.problem ?? L("audioShare.available"), button: L("audioShare.start")) {
-                        share.setPaused(false)
+                    card(icon: "headphones", title: target.name, text: share.problem ?? L("audioShare.available"), button: L("audioShare.start")) {
+                        share.setMerged(true)
                     }
                 }
             }
@@ -31,7 +34,7 @@ struct AudioShareCardView: View {
         .animation(.interpolatingSpring(stiffness: 200, damping: 30), value: share.state)
     }
 
-    private func card(icon: String, title: String, text: String, button: String, action: @escaping () -> Void) -> some View {
+    private func card(icon: String, title: String, text: String, button: String? = nil, action: @escaping () -> Void = {}) -> some View {
         HStack(spacing: 12) {
             Image(systemName: icon)
                 .font(.system(size: 16, weight: .medium))
@@ -50,7 +53,7 @@ struct AudioShareCardView: View {
 
             Spacer(minLength: 8)
 
-            GlassButtonView(label: button, action: action)
+            if let button { GlassButtonView(label: button, action: action) }
         }
         .padding(12)
         .segmentStyle()

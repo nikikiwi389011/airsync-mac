@@ -64,7 +64,7 @@ final class MediaKeyTap {
             guard AppState.shared.scope(for: shortcut.id) == .global else { return false }
         case []:
             let isVolume = [AppShortcuts.phoneVolumeUp.id, AppShortcuts.phoneVolumeDown.id, AppShortcuts.phoneMute.id].contains(shortcut.id)
-            guard isVolume, AudioShare.shared.state == .sharing else { return false }
+            guard isVolume, AudioShare.shared.isSharingToPhone else { return false }
         default:
             return false
         }

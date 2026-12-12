@@ -30,6 +30,14 @@ nonisolated enum AudioProperties {
         return status == noErr ? value : nil
     }
 
+    static func string(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector) -> String? {
+        var address = address(selector)
+        var string: Unmanaged<CFString>?
+        var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+        guard AudioObjectGetPropertyData(object, &address, 0, nil, &size, &string) == noErr else { return nil }
+        return string?.takeRetainedValue() as String?
+    }
+
     static func objects(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector) -> [AudioObjectID] {
         var address = address(selector)
         var size: UInt32 = 0
@@ -60,8 +68,8 @@ nonisolated final class AudioPropertyWatcher {
 /// Where this Mac's sound goes, and which apps are making or recording sound.
 @MainActor
 final class MacAudioState {
-    /// True when sound already goes to headphones connected to this Mac.
-    private(set) var hasHeadphones = false
+    /// What's connected to this Mac and playing its sound. Nil for its own speakers, displays and AirPlay.
+    private(set) var output: AudioOutput?
     /// True while another app has sound open, even if it's silent.
     private(set) var isPlaying = false
     /// Never captured: AirSync itself, and apps using the microphone, as sound in a call can't be late.
@@ -95,6 +103,7 @@ final class MacAudioState {
         systemWatchers = []
         deviceWatcher = nil
         processWatchers = [:]
+        output = nil
         device = AudioObjectID(kAudioObjectUnknown)
     }
 
@@ -109,8 +118,19 @@ final class MacAudioState {
         }
         let transport = AudioProperties.value(next, kAudioDevicePropertyTransportType, default: UInt32(0)) ?? 0
         let source = AudioProperties.value(next, kAudioDevicePropertyDataSource, kAudioObjectPropertyScopeOutput, default: UInt32(0)) ?? 0
-        hasHeadphones = [kAudioDeviceTransportTypeBluetooth, kAudioDeviceTransportTypeBluetoothLE].contains(transport)
-            || source == 0x6864_706E // 'hdpn'
+        let connected = [kAudioDeviceTransportTypeBluetooth, kAudioDeviceTransportTypeBluetoothLE, kAudioDeviceTransportTypeUSB]
+        if connected.contains(transport) {
+            let name = AudioProperties.string(next, kAudioObjectPropertyName) ?? ""
+            let isAdapter = transport == kAudioDeviceTransportTypeUSB && AudioOutput.isAdapter(name)
+            // LE Audio can use a different address for each device it connects to.
+            let address = transport == kAudioDeviceTransportTypeBluetooth
+                ? AudioProperties.string(next, kAudioDevicePropertyDeviceUID).flatMap(AudioOutput.address(inDeviceID:)) : nil
+            output = AudioOutput(name: name, known: !name.isEmpty && !isAdapter, address: address)
+        } else if source == 0x6864_706E { // 'hdpn', the headphone jack
+            output = AudioOutput(name: "", known: false)
+        } else {
+            output = nil
+        }
         onChange?()
     }
 
@@ -130,7 +150,9 @@ final class MacAudioState {
         var skipped: [AudioObjectID] = []
         var playing = false
         for process in processWatchers.keys.sorted() {
-            let isMe = AudioProperties.value(process, kAudioProcessPropertyPID, default: pid_t(0)) == me
+            let pid = AudioProperties.value(process, kAudioProcessPropertyPID, default: pid_t(0)) ?? 0
+            // scrcpy plays the phone's sound, which must not go back to it.
+            let isMe = pid == me || PhoneSoundPlayer.processName(pid) == "scrcpy"
             let records = AudioProperties.value(process, kAudioProcessPropertyIsRunningInput, default: UInt32(0)) == 1
             if isMe || records {
                 skipped.append(process)

@@ -2,32 +2,50 @@
 //  AudioShare.swift
 //  airsync-mac
 //
-//  Plays this Mac's sound through headphones connected to the phone.
+//  Plays both devices' sound through headphones connected to either one.
 //
-//  The phone reports its headphones and calls in `audioOutput`. To share, this sends `audioStart`, the phone
-//  answers `audioReady` with a port, and the sound goes there. If the headphones or connection go away, the Mac's
-//  media is paused and its sound stays muted, so nothing suddenly plays from the speakers.
+//  Headphones on the phone: the phone reports them and its calls in `audioOutput`. This sends `audioStart`, the
+//  phone answers `audioReady` with a port, and this Mac's sound goes there.
+//  Headphones on this Mac: scrcpy brings the phone's sound here. `audioToMac` tells the phone, so it can pause
+//  its media if the connection goes away.
+//
+//  Each new audio device is asked about first. If headphones disconnect, the other device's media is paused, so
+//  nothing suddenly plays from its speakers.
 //
 
+import AppKit
 import Combine
 import CoreAudio
 import Foundation
 
-/// The phone's sound output, as AirSync there reports it.
+/// The phone's sound, as AirSync there reports it.
 nonisolated struct PhoneAudio: Decodable, Equatable {
-    struct Output: Decodable, Equatable {
-        let name: String
-        /// The phone's guess, from the kind of device. False for speakers and cars.
-        let headphones: Bool
-    }
-
-    let output: Output?
+    let output: AudioOutput?
     let inCall: Bool
+    let playing: Bool?
 }
 
 nonisolated struct PhoneAudioReady: Decodable {
     let session: String
     let port: Int
+}
+
+/// The user answered the question, or pressed Merge or Stop, on the phone.
+nonisolated struct PhoneAudioAnswer: Decodable {
+    let merge: Bool
+    let remember: Bool
+    /// What was shown: empty for headphones that can't be told apart.
+    let name: String
+    let toPhone: Bool
+}
+
+/// What the phone shows about merged sound.
+nonisolated struct AudioShareStatus: Equatable {
+    /// "ask", "playing", "ready", "separate" or "none"
+    var state = "none"
+    var name = ""
+    var toPhone = false
+    var problem = ""
 }
 
 @MainActor
@@ -38,38 +56,69 @@ final class AudioShare: ObservableObject {
         case off
         case starting
         case sharing
-        /// The headphones went away, so the Mac is kept quiet until its media stops or the user decides.
+        /// The phone's headphones went away, so this Mac is kept quiet until its media stops or the user decides.
         case muted
     }
 
+    enum Direction { case toPhone, toMac }
+
+    /// The headphones that sound can be merged into: only when one device has some.
+    struct Target: Equatable {
+        let output: AudioOutput
+        let direction: Direction
+
+        var name: String { output.known ? output.name : L("audioShare.wired") }
+        var canRemember: Bool { output.known }
+    }
+
     @Published private(set) var state = State.off
-    @Published private(set) var phone: PhoneAudio?
+    @Published private(set) var target: Target?
+    /// Headphones to ask the user about.
+    @Published private(set) var question: Target?
     @Published private(set) var problem: String?
-    /// Stopped in the menu. Forgotten when the phone's output changes.
-    @Published private(set) var isPaused = false
 
     @Published var isEnabled: Bool {
         didSet {
             UserDefaults.standard.set(isEnabled, forKey: "audioShareEnabled")
-            isPaused = false
+            decision = nil
             problem = nil
             isEnabled ? mac.start() : mac.stop()
             update()
         }
     }
 
-    /// Phone outputs seen so far, with whether to share to them.
-    @Published private(set) var outputs: [String: Bool] {
-        didSet { UserDefaults.standard.set(outputs, forKey: "audioShareOutputs") }
+    /// Choices count for both directions.
+    @Published private(set) var devices: [RememberedAudioDevice] {
+        didSet { UserDefaults.standard.set(try? JSONEncoder().encode(devices), forKey: "audioShareDevices") }
     }
 
+    /// The answer for the headphones connected now. Forgotten when they disconnect.
+    private var decision: (target: Target, merge: Bool)?
+
+    private var phone: PhoneAudio?
+    private var sentStatus: AudioShareStatus?
     private let mac = MacAudioState()
-    private var deviceObserver: AnyCancellable?
+    private var observers: Set<AnyCancellable> = []
+    private var questionTask: Task<Void, Never>?
+
+    /// What's being shared to, while starting or sharing.
+    private var active: Target?
+    private var task: Task<Void, Never>?
+
+    // To the phone
     private var tap: MacAudioTap?
     private var sender: AudioSender?
     private var session: Data?
-    private var task: Task<Void, Never>?
     private var readingTask: Task<Void, Never>?
+    private var startCheck: Task<Void, Never>?
+    private var retries = 0
+
+    // To this Mac
+    private let player = PhoneSoundPlayer()
+    private var playerStart = Date()
+    private var idleTask: Task<Void, Never>?
+    /// Ready to play the phone's sound, but it isn't playing anything.
+    @Published private(set) var isWaiting = false
 
     /// Until sound has been captured once, macOS may still be asking for permission, and a muted tap would only
     /// silence the Mac.
@@ -80,40 +129,74 @@ final class AudioShare: ObservableObject {
 
     private init() {
         isEnabled = UserDefaults.standard.bool(forKey: "audioShareEnabled")
-        outputs = UserDefaults.standard.dictionary(forKey: "audioShareOutputs") as? [String: Bool] ?? [:]
+        let saved = UserDefaults.standard.data(forKey: "audioShareDevices")
+        devices = saved.flatMap { try? JSONDecoder().decode([RememberedAudioDevice].self, from: $0) } ?? []
         mac.onChange = { [weak self] in self?.update() }
         mac.onDeviceChange = { [weak self] in self?.restartReading() }
     }
 
     func start() {
-        deviceObserver = AppState.shared.$device
+        AppState.shared.$device
             .map { $0 == nil }
             .removeDuplicates()
             .filter { $0 }
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.phoneDisconnected() }
+            .sink { [weak self] _ in
+                self?.phone = nil
+                self?.problem = nil
+                self?.update()
+            }
+            .store(in: &observers)
+        AppState.shared.$adbConnected
+            .removeDuplicates()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                if self?.target?.direction == .toMac { self?.problem = nil }
+                self?.update()
+            }
+            .store(in: &observers)
+        NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)
+            .sink { [weak self] _ in self?.player.stop() }
+            .store(in: &observers)
+        objectWillChange
+            .debounce(for: .milliseconds(100), scheduler: DispatchQueue.main)
+            .sink { [weak self] _ in self?.sendStatus() }
+            .store(in: &observers)
+        AudioSharePrompt.shared.start()
         if isEnabled { mac.start() }
     }
 
-    /// The phone has headphones that this Mac could use.
-    var isAvailable: Bool {
-        guard isEnabled, let output = phone?.output else { return false }
-        return outputs[output.name] ?? output.headphones
+    var isSharingToPhone: Bool { state == .sharing && active?.direction == .toPhone }
+
+    /// scrcpy is the only way to get the phone's sound.
+    var needsADB: Bool { target?.direction == .toMac && FocusSync.adbTarget() == nil }
+
+    // MARK: - From the user
+
+    func answer(merge: Bool, remember: Bool) {
+        guard let target = question else { return }
+        devices.remember(remember ? (merge ? .always : .never) : .ask, for: target.output)
+        question = nil
+        setMerged(merge)
     }
 
-    func setOutput(_ name: String, allowed: Bool) {
-        outputs[name] = allowed
-        update()
-    }
-
-    func forgetOutput(_ name: String) {
-        outputs[name] = nil
-        update()
-    }
-
-    func setPaused(_ paused: Bool) {
-        isPaused = paused
+    /// For the headphones connected now, whatever is saved for them.
+    func setMerged(_ merge: Bool) {
+        guard let target else { return }
+        decision = (target, merge)
         problem = nil
+        update()
+    }
+
+    func setChoice(_ choice: AudioShareChoice, for device: RememberedAudioDevice) {
+        guard let index = devices.firstIndex(where: { $0.id == device.id }) else { return }
+        devices[index].choice = choice
+        if let target, devices.index(of: target.output) == index { decision = nil }
+        update()
+    }
+
+    func forget(_ device: RememberedAudioDevice) {
+        devices.removeAll { $0.id == device.id }
         update()
     }
 
@@ -126,13 +209,35 @@ final class AudioShare: ObservableObject {
     // MARK: - From the phone
 
     func setPhone(_ next: PhoneAudio) {
-        if next.output != phone?.output {
-            isPaused = false
-            problem = nil
-        }
         phone = next
-        if let output = next.output, outputs[output.name] == nil { outputs[output.name] = output.headphones }
         update()
+        // AirSync may have just started there.
+        sentStatus = nil
+        sendStatus()
+    }
+
+    func phoneAnswered(_ answer: PhoneAudioAnswer) {
+        guard let target, answer.name == (target.canRemember ? target.name : ""),
+              answer.toPhone == (target.direction == .toPhone) else { return }
+        if question == target {
+            self.answer(merge: answer.merge, remember: answer.remember)
+        } else {
+            setMerged(answer.merge)
+        }
+    }
+
+    private func sendStatus() {
+        guard phone != nil else { return }
+        var status = AudioShareStatus()
+        if let target, isEnabled, phone?.inCall == false, !needsADB, state != .muted {
+            status.name = target.canRemember ? target.name : ""
+            status.toPhone = target.direction == .toPhone
+            status.problem = problem ?? ""
+            status.state = question != nil ? "ask" : state == .off ? "separate" : isWaiting ? "ready" : "playing"
+        }
+        guard status != sentStatus else { return }
+        sentStatus = status
+        WebSocketServer.shared.sendAudioStatus(status)
     }
 
     func phoneReady(_ ready: PhoneAudioReady) {
@@ -154,33 +259,199 @@ final class AudioShare: ObservableObject {
         update()
     }
 
-    private func phoneDisconnected() {
-        phone = nil
-        problem = nil
-        isPaused = false
-        update()
-    }
-
     // MARK: - Deciding
 
     private func update() {
-        let wanted = isAvailable && !isPaused && !mac.hasHeadphones && phone?.inCall == false
-        switch state {
-        case .off, .muted:
-            if wanted, problem == nil { requestStart() } else if state == .muted, !isEnabled || mac.hasHeadphones { stop() }
-        case .starting, .sharing:
-            if !wanted {
-                let onPurpose = !isEnabled || isPaused || mac.hasHeadphones
-                if onPurpose || state == .starting && tap == nil { stop() } else { mute() }
+        let next = findTarget()
+        if next != target {
+            target = next
+            problem = nil
+            if let next {
+                var learned = devices
+                learned.learn(next.output)
+                if learned != devices { devices = learned }
             }
         }
+        // While the phone reconnects, there's no telling whether its headphones are still there.
+        if phone != nil, let decision, decision.target != target { self.decision = nil }
+
+        let choice = target.flatMap { devices.index(of: $0.output) }.map { devices[$0].choice } ?? .ask
+        let merge = decision?.target == target ? decision?.merge : nil
+        let canShare = isEnabled && target != nil && phone?.inCall == false && !needsADB
+        let wanted = canShare && (merge ?? (choice == .always))
+
+        if state == .starting || state == .sharing, !wanted || active != target {
+            let refused = target != nil && !(merge ?? (choice != .never))
+            end(onPurpose: !isEnabled || refused)
+        }
+        if state == .muted, !wanted, !isEnabled || mac.output != nil { stop() }
+        if state == .off || state == .muted, wanted, problem == nil, let target {
+            switch target.direction {
+            case .toPhone: startToPhone(target)
+            case .toMac: startToMac(target)
+            }
+        }
+
+        ask(canShare && merge == nil && choice == .ask && problem == nil ? target : nil)
         if let tap, tap.excluded != mac.excluded { tap.excluded = mac.excluded }
         updateReading()
+        updatePlayer()
     }
 
-    private func requestStart() {
+    private func findTarget() -> Target? {
+        guard let phone else { return nil }
+        switch (phone.output, mac.output) {
+        case let (output?, nil): return Target(output: output, direction: .toPhone)
+        case let (nil, output?): return Target(output: output, direction: .toMac)
+        default: return nil
+        }
+    }
+
+    /// Waits a moment, as headphones can come and go while they connect.
+    private func ask(_ next: Target?) {
+        guard let next else {
+            questionTask?.cancel()
+            questionTask = nil
+            question = nil
+            return
+        }
+        if question == next || questionTask != nil { return }
+        question = nil
+        questionTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1.5))
+            guard !Task.isCancelled, let self else { return }
+            self.questionTask = nil
+            self.question = self.target
+        }
+    }
+
+    private func end(onPurpose: Bool) {
+        guard let active else { return }
+        switch active.direction {
+        case .toPhone:
+            onPurpose || mac.output != nil || tap == nil ? stop() : mute()
+        case .toMac:
+            if onPurpose || phone?.output != nil {
+                stop()
+            } else if phone?.inCall == true {
+                // At once, so the phone can ring. Paused, so its media doesn't carry on from its speaker afterwards.
+                stop(pausingPhone: true)
+            } else {
+                pausePhoneAndStop()
+            }
+        }
+    }
+
+    private func stop(pausingPhone: Bool = false) {
+        endSession()
+        task?.cancel()
+        readingTask?.cancel()
+        readingTask = nil
+        tap = nil
+        idleTask?.cancel()
+        idleTask = nil
+        isWaiting = false
+        player.stop()
+        if active?.direction == .toMac { WebSocketServer.shared.setPhoneSoundHere(false, pause: pausingPhone) }
+        if state != .off { print("[audio-share] Stopped") }
+        active = nil
+        state = .off
+    }
+
+    private func fail(_ message: String, _ error: Error?) {
+        print("[audio-share] \(message) \(error.map { "\($0)" } ?? "")")
+        // Set first, so the next update doesn't try again straight away.
+        problem = message
+        stop()
+    }
+
+    // MARK: - Phone to Mac
+
+    private func startToMac(_ target: Target) {
+        stop()
+        active = target
+        state = .sharing
+        if phone?.playing == false { wait() }
+    }
+
+    /// Only streams while the phone plays something, as scrcpy keeps both devices awake.
+    private func updatePlayer() {
+        guard state == .sharing, active?.direction == .toMac else { return }
+        if phone?.playing != false {
+            idleTask?.cancel()
+            idleTask = nil
+            guard !player.isRunning, let adb = FocusSync.adbTarget() else { return }
+            do {
+                try player.start(serial: adb.serial, adb: adb.adb) { [weak self] output in self?.playerEnded(output) }
+            } catch {
+                fail(L("audioShare.problem.scrcpy"), error)
+                return
+            }
+            playerStart = Date()
+            isWaiting = false
+            WebSocketServer.shared.setPhoneSoundHere(true)
+            print("[audio-share] Playing the phone's sound here")
+        } else if player.isRunning, idleTask == nil {
+            // Long enough that a short pause doesn't need a new start.
+            idleTask = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(60))
+                guard !Task.isCancelled, let self else { return }
+                self.idleTask = nil
+                self.wait()
+            }
+        }
+    }
+
+    private func wait() {
+        player.stop()
+        isWaiting = true
+        WebSocketServer.shared.setPhoneSoundHere(true, waiting: true)
+        print("[audio-share] Waiting for the phone to play something")
+    }
+
+    /// This Mac's headphones are gone, so keep both quiet until the phone has paused.
+    private func pausePhoneAndStop() {
+        print("[audio-share] Headphones are gone, pausing the phone")
+        player.freeze()
+        idleTask?.cancel()
+        idleTask = nil
+        isWaiting = false
+        WebSocketServer.shared.setPhoneSoundHere(false, pause: true)
+        active = nil
+        state = .starting
+        task?.cancel()
+        task = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled, let self else { return }
+            self.player.stop()
+            self.state = .off
+            self.update()
+        }
+    }
+
+    private func playerEnded(_ output: String) {
+        guard active?.direction == .toMac else { return }
+        print("[audio-share] scrcpy ended: \(output)")
+        let worked = Date().timeIntervalSince(playerStart) > 30
+        WebSocketServer.shared.setPhoneSoundHere(false, pause: true)
+        fail(L("audioShare.problem.phoneSound"), nil)
+        guard worked else { return }
+        // It can lose the connection for a moment.
+        task = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(3))
+            guard !Task.isCancelled, let self, self.state == .off else { return }
+            self.problem = nil
+            self.update()
+        }
+    }
+
+    // MARK: - Mac to phone
+
+    private func startToPhone(_ target: Target) {
+        checkStart()
         let id = Data((0..<16).map { _ in UInt8.random(in: 0...255) })
         session = id
+        active = target
         state = .starting
         WebSocketServer.shared.startAudio(session: id.base64EncodedString())
         task?.cancel()
@@ -191,9 +462,35 @@ final class AudioShare: ObservableObject {
         }
     }
 
-    /// The headphones, phone or connection went away.
+    /// Now and then, sharing starts but no sound is captured or sent. Starting again helps.
+    private func checkStart() {
+        startCheck?.cancel()
+        startCheck = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(3))
+            guard !Task.isCancelled, let self, self.isSharingToPhone, let sender = self.sender else { return }
+            guard self.captureWorks, self.mac.isPlaying, self.tap?.isReading == true, !sender.isWorking else {
+                self.retries = 0
+                return
+            }
+            guard self.retries < 3 else { return }
+            self.retries += 1
+            print("[audio-share] No sound is getting through, starting again")
+            self.stop()
+            self.update()
+        }
+    }
+
+    private func endSession() {
+        if let session { WebSocketServer.shared.stopAudio(session: session.base64EncodedString()) }
+        session = nil
+        sender = nil
+        tap?.stopReading()
+    }
+
+    /// The phone's headphones or connection went away.
     private func mute() {
         endSession()
+        active = nil
         // Nothing was playing, so there's nothing to keep quiet.
         guard mac.isPlaying, tap?.isMuted == true else {
             stop()
@@ -215,32 +512,6 @@ final class AudioShare: ObservableObject {
             self?.stop()
         }
     }
-
-    private func stop() {
-        endSession()
-        task?.cancel()
-        readingTask?.cancel()
-        readingTask = nil
-        tap = nil
-        if state != .off { print("[audio-share] Stopped") }
-        state = .off
-    }
-
-    private func endSession() {
-        if let session { WebSocketServer.shared.stopAudio(session: session.base64EncodedString()) }
-        session = nil
-        sender = nil
-        tap?.stopReading()
-    }
-
-    private func fail(_ message: String, _ error: Error?) {
-        print("[audio-share] \(message) \(error.map { "\($0)" } ?? "")")
-        // Set first, so the next update doesn't try again straight away.
-        problem = message
-        stop()
-    }
-
-    // MARK: - Capturing
 
     /// Only captures while an app has sound open, as capturing keeps the Mac awake.
     private func updateReading() {
@@ -266,7 +537,7 @@ final class AudioShare: ObservableObject {
     }
 
     private func restartReading() {
-        guard let tap, tap.isReading else { return }
+        guard state == .sharing, let tap, tap.isReading else { return }
         tap.stopReading()
         updateReading()
     }

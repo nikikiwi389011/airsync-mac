@@ -25,9 +25,13 @@ nonisolated final class AudioSender: @unchecked Sendable {
 
     private let lock = NSLock()
     private var soundHeard: Date?
+    private var captured = false
 
     /// When sound was last captured, as silence is also delivered.
     var lastSound: Date? { lock.withLock { soundHeard } }
+
+    /// True once the tap has delivered anything, even silence, and the phone can be reached.
+    var isWorking: Bool { lock.withLock { captured } && connection.state == .ready }
 
     /// A key that only this stream uses, from the pairing key and the stream's random id.
     init?(host: String, port: Int, session: Data, pairingKey: SymmetricKey) {
@@ -46,6 +50,7 @@ nonisolated final class AudioSender: @unchecked Sendable {
 
     /// Always called on the tap's queue.
     func add(_ samples: UnsafeBufferPointer<Int16>) {
+        lock.withLock { captured = true }
         pending.append(contentsOf: samples)
         var start = 0
         while pending.count - start >= Self.samplesPerPacket {
