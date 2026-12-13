@@ -501,7 +501,8 @@ final class AudioShare: ObservableObject {
             idleTask = nil
             guard !player.isRunning, let adb = FocusSync.adbTarget() else { return }
             do {
-                try player.start(serial: adb.serial, adb: adb.adb) { [weak self] output in self?.playerEnded(output) }
+                // Mirrored video isn't delayed, so its sound can't be much.
+                try player.start(serial: adb.serial, adb: adb.adb, delay: isMirroring ? 100 : 200) { [weak self] output in self?.playerEnded(output) }
             } catch {
                 fail(L("audioShare.problem.scrcpy"), error)
                 return

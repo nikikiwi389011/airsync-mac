@@ -18,6 +18,8 @@ nonisolated final class MacAudioTap: @unchecked Sendable {
     private var aggregate = AudioObjectID(kAudioObjectUnknown)
     private var ioProc: AudioDeviceIOProcID?
     private let queue = DispatchQueue(label: "com.airsync.audioshare.tap", qos: .userInteractive)
+    /// Core Audio skips ahead if its callback takes too long, so the rest happens here.
+    private let workQueue = DispatchQueue(label: "com.airsync.audioshare.tap.work", qos: .userInteractive)
 
     init(excluding excluded: [AudioObjectID], muted: Bool) throws {
         isMuted = muted
@@ -68,8 +70,7 @@ nonisolated final class MacAudioTap: @unchecked Sendable {
         var status = AudioHardwareCreateAggregateDevice(settings as CFDictionary, &aggregate)
         guard status == noErr else { throw AudioShareError(step: "Creating the capture device", status: status) }
 
-        status = AudioDeviceCreateIOProcIDWithBlock(&ioProc, aggregate, queue) { _, data, _, _, _ in
-            guard let source = AVAudioPCMBuffer(pcmFormat: input, bufferListNoCopy: data), source.frameLength > 0 else { return }
+        @Sendable func handle(_ source: AVAudioPCMBuffer) {
             let capacity = AVAudioFrameCount(Double(source.frameLength) * Self.sampleRate / input.sampleRate) + 64
             guard let result = AVAudioPCMBuffer(pcmFormat: output, frameCapacity: capacity) else { return }
             var given = false
@@ -80,6 +81,11 @@ nonisolated final class MacAudioTap: @unchecked Sendable {
             }
             guard result.frameLength > 0, let samples = result.int16ChannelData?[0] else { return }
             handler(UnsafeBufferPointer(start: samples, count: Int(result.frameLength) * 2))
+        }
+        status = AudioDeviceCreateIOProcIDWithBlock(&ioProc, aggregate, queue) { [workQueue] _, data, _, _, _ in
+            guard let shared = AVAudioPCMBuffer(pcmFormat: input, bufferListNoCopy: data), shared.frameLength > 0,
+                  let source = shared.copy() as? AVAudioPCMBuffer else { return }
+            workQueue.async { handle(source) }
         }
         if status == noErr { status = AudioDeviceStart(aggregate, ioProc) }
         guard status == noErr else {

@@ -81,7 +81,8 @@ final class MacAudioState {
 
     private var device = AudioObjectID(kAudioObjectUnknown)
     private var systemWatchers: [AudioPropertyWatcher] = []
-    private var deviceWatcher: AudioPropertyWatcher?
+    private var deviceWatchers: [AudioPropertyWatcher] = []
+    private var microphoneWatcher: AudioPropertyWatcher?
     private var processWatchers: [AudioObjectID: [AudioPropertyWatcher]] = [:]
 
     func start() {
@@ -94,14 +95,19 @@ final class MacAudioState {
             AudioPropertyWatcher(AudioProperties.system, kAudioHardwarePropertyProcessObjectList) { [weak self] in
                 self?.updateProcesses()
             },
+            AudioPropertyWatcher(AudioProperties.system, kAudioHardwarePropertyDefaultInputDevice) { [weak self] in
+                self?.updateMicrophone()
+            },
         ]
         updateDevice()
+        updateMicrophone()
         updateProcesses()
     }
 
     func stop() {
         systemWatchers = []
-        deviceWatcher = nil
+        deviceWatchers = []
+        microphoneWatcher = nil
         processWatchers = [:]
         output = nil
         device = AudioObjectID(kAudioObjectUnknown)
@@ -112,9 +118,12 @@ final class MacAudioState {
         if next != device {
             device = next
             // A headphone jack can be the same device as the speakers, with a different source.
-            deviceWatcher = AudioPropertyWatcher(next, kAudioDevicePropertyDataSource, kAudioObjectPropertyScopeOutput) { [weak self] in
-                self?.updateDevice()
-            }
+            deviceWatchers = [
+                AudioPropertyWatcher(next, kAudioDevicePropertyDataSource, kAudioObjectPropertyScopeOutput) { [weak self] in
+                    self?.updateDevice()
+                },
+                AudioPropertyWatcher(next, kAudioDevicePropertyDeviceIsRunningSomewhere) { [weak self] in self?.updateRunning() },
+            ]
         }
         let transport = AudioProperties.value(next, kAudioDevicePropertyTransportType, default: UInt32(0)) ?? 0
         let source = AudioProperties.value(next, kAudioDevicePropertyDataSource, kAudioObjectPropertyScopeOutput, default: UInt32(0)) ?? 0
@@ -134,11 +143,22 @@ final class MacAudioState {
         onChange?()
     }
 
+    private func updateMicrophone() {
+        let device = AudioProperties.value(AudioProperties.system, kAudioHardwarePropertyDefaultInputDevice, default: AudioObjectID(0)) ?? 0
+        microphoneWatcher = device == 0 ? nil
+            : AudioPropertyWatcher(device, kAudioDevicePropertyDeviceIsRunningSomewhere) { [weak self] in self?.updateRunning() }
+        updateRunning()
+    }
+
     private func updateProcesses() {
         let processes = AudioProperties.objects(AudioProperties.system, kAudioHardwarePropertyProcessObjectList)
         processWatchers = processWatchers.filter { processes.contains($0.key) }
         for process in processes where processWatchers[process] == nil {
-            processWatchers[process] = [kAudioProcessPropertyIsRunningOutput, kAudioProcessPropertyIsRunningInput].map {
+            // macOS 27 only tells about the first one. It doesn't change when an app that plays also starts recording,
+            // which is why the devices are watched too.
+            processWatchers[process] = [
+                kAudioProcessPropertyIsRunning, kAudioProcessPropertyIsRunningOutput, kAudioProcessPropertyIsRunningInput,
+            ].map {
                 AudioPropertyWatcher(process, $0) { [weak self] in self?.updateRunning() }
             }
         }

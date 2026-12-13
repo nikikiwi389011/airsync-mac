@@ -7,6 +7,8 @@
 //  A packet is its number (8 bytes, big endian), then AES-GCM of a flag byte and the samples. The number is also
 //  the nonce, so the key must be new for every stream. Flag 1 marks the last packet before silence.
 //
+//  Every packet is sent again 30 ms later, as Wi-Fi loses some when it's busy. The phone ignores the ones it has.
+//
 
 import CryptoKit
 import Foundation
@@ -22,6 +24,9 @@ nonisolated final class AudioSender: @unchecked Sendable {
     private var number: UInt64 = 0
     private var pending: [Int16] = []
     private var silentPackets = 200
+    /// Sent once so far, oldest first.
+    private var repeats: [Data] = []
+    private static let packetsBeforeRepeat = 6
 
     private let lock = NSLock()
     private var soundHeard: Date?
@@ -74,7 +79,13 @@ nonisolated final class AudioSender: @unchecked Sendable {
         number += 1
         guard let nonce = try? AES.GCM.Nonce(data: Data(count: 4) + header),
               let sealed = try? AES.GCM.seal(plain, using: key, nonce: nonce) else { return }
-        connection.send(content: header + sealed.ciphertext + sealed.tag, completion: .idempotent)
+        let packet = header + sealed.ciphertext + sealed.tag
+        connection.send(content: packet, completion: .idempotent)
+        repeats.append(packet)
+        let isLast = silentPackets == Self.silentPacketsBeforePause
+        while repeats.count > (isLast ? 0 : Self.packetsBeforeRepeat) {
+            connection.send(content: repeats.removeFirst(), completion: .idempotent)
+        }
     }
 }
 

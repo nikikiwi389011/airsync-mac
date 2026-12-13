@@ -17,7 +17,8 @@ final class PhoneSoundPlayer {
     var isRunning: Bool { process != nil }
 
     /// Calls `ended` with scrcpy's last words if it stops by itself.
-    func start(serial: String, adb: String, ended: @escaping @MainActor (String) -> Void) throws {
+    /// `delay` is how many milliseconds of sound to keep ready for when Wi-Fi is slow.
+    func start(serial: String, adb: String, delay: Int, ended: @escaping @MainActor (String) -> Void) throws {
         stop()
         Self.stopLeftover()
         if Self.scrcpyPath == nil {
@@ -27,7 +28,8 @@ final class PhoneSoundPlayer {
 
         let process = Process()
         process.executableURL = URL(fileURLWithPath: path)
-        process.arguments = ["--serial=\(serial)", "--no-video", "--no-control", "--no-window", "--require-audio"]
+        process.arguments = ["--serial=\(serial)", "--no-video", "--no-control", "--no-window", "--require-audio",
+                             "--audio-buffer=\(delay)"]
         var environment = ProcessInfo.processInfo.environment
         environment["ADB"] = adb
         process.environment = environment
