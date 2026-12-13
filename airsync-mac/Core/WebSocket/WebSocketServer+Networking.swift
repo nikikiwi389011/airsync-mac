@@ -132,48 +132,69 @@ extension WebSocketServer {
     /// Triggers a WebSocket server restart if the active IP address changes to maintain connectivity.
     func checkNetworkChange() {
         let adapters = getAvailableNetworkAdapters()
-        let chosenIP = getLocalIPAddress(adapterName: AppState.shared.selectedNetworkAdapterName)
+        let selectedAdapter = AppState.shared.selectedNetworkAdapterName
+        let chosenIP = getLocalIPAddress(adapterName: selectedAdapter)
 
         self.lock.lock()
-        let lastAddresses = lastKnownAdapters.map { $0.address }
-        let currentAddresses = adapters.map { $0.address }
+        // The order isn't fixed, and the same addresses in another order aren't a change.
+        let changed = Set(lastKnownAdapters.map { $0.address }) != Set(adapters.map { $0.address })
+        if changed { lastKnownAdapters = adapters }
         let lastIP = lastKnownIP
         self.lock.unlock()
 
-        if currentAddresses != lastAddresses {
-            self.lock.lock()
-            lastKnownAdapters = adapters
-            self.lock.unlock()
+        guard changed else { return }
 
-            AppState.shared.revalidateNetworkAdapter()
+        AppState.shared.revalidateNetworkAdapter()
 
-            for adapter in adapters {
-                let activeMark = (adapter.address == chosenIP) ? " [ACTIVE]" : ""
-                print("[websocket] (network) \(adapter.name) -> \(adapter.address)\(activeMark)")
-            }
-
-            if let lastIP = lastIP, lastIP != chosenIP {
-                print("[websocket] (network) IP changed from \(lastIP) to \(chosenIP ?? "N/A"), restarting WebSocket in 5 seconds")
-                
-                DispatchQueue.main.async {
-                    self.lock.lock()
-                    self.lastKnownIP = chosenIP
-                    self.lock.unlock()
-                    AppState.shared.shouldRefreshQR = true
-                }
-                
-                DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
-                    self.stop()
-                    self.start(port: Defaults.serverPort)
-                }
-            } else if lastIP == nil {
-                DispatchQueue.main.async {
-                    self.lock.lock()
-                    self.lastKnownIP = chosenIP
-                    self.lock.unlock()
-                }
-            }
+        for adapter in adapters {
+            let activeMark = (adapter.address == chosenIP) ? " [ACTIVE]" : ""
+            print("[websocket] (network) \(adapter.name) -> \(adapter.address)\(activeMark)")
         }
+
+        guard let lastIP else {
+            DispatchQueue.main.async {
+                self.lock.lock()
+                self.lastKnownIP = chosenIP
+                self.lock.unlock()
+            }
+            return
+        }
+
+        guard addressSet(lastIP) != addressSet(chosenIP) else { return }
+        print("[websocket] (network) IP changed from \(lastIP) to \(chosenIP ?? "N/A"), checking the connection in 5 seconds")
+
+        DispatchQueue.main.async {
+            self.lock.lock()
+            self.lastKnownIP = chosenIP
+            self.lock.unlock()
+            AppState.shared.shouldRefreshQR = true
+
+            self.networkRestart?.cancel()
+            let restart = DispatchWorkItem { [weak self] in
+                guard let self else { return }
+                if selectedAdapter == nil, self.connectionKeptItsAddress() {
+                    print("[websocket] (network) The phone's connection doesn't use the changed address, not restarting")
+                    return
+                }
+                self.restartServer()
+            }
+            self.networkRestart = restart
+            DispatchQueue.main.asyncAfter(deadline: .now() + 5, execute: restart)
+        }
+    }
+
+    private func addressSet(_ joined: String?) -> Set<Substring> {
+        Set((joined ?? "").split(separator: ","))
+    }
+
+    /// Whether the phone is connected over Wi-Fi to an address that this Mac still has.
+    private func connectionKeptItsAddress() -> Bool {
+        lock.lock()
+        let hasSession = primarySessionID != nil
+        lock.unlock()
+        guard hasSession, let device = AppState.shared.device, !device.isBLE,
+              let address = AppState.shared.activeMacIp else { return false }
+        return getAvailableNetworkAdapters().contains { $0.address == address }
     }
 
     // MARK: - Utils

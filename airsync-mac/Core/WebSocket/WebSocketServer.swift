@@ -34,6 +34,7 @@ class WebSocketServer: ObservableObject {
     internal var isRestarting: Bool = false
     internal var networkMonitorTimer: Timer?
     internal var networkPathMonitor: NWPathMonitor?
+    internal var networkRestart: DispatchWorkItem?
     internal let networkMonitorQueue = DispatchQueue(label: "com.airsync.networkmonitor", qos: .utility)
     internal let networkCheckInterval: TimeInterval = 10.0
     internal let lock = NSRecursiveLock()
@@ -155,7 +156,14 @@ class WebSocketServer: ObservableObject {
         primarySessionID = nil
         stopPing()
         lock.unlock()
-        DispatchQueue.main.async { AppState.shared.webSocketStatus = .stopped }
+        DispatchQueue.main.async {
+            AppState.shared.webSocketStatus = .stopped
+            // The session is already forgotten, so its own callback doesn't do this.
+            if let device = AppState.shared.device, !device.isBLE {
+                AppState.shared.disconnectDevice(manual: false)
+                AppState.shared.adbConnected = false
+            }
+        }
         stopNetworkMonitoring()
     }
 

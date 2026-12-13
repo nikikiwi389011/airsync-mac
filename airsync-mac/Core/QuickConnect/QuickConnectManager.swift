@@ -19,7 +19,10 @@ class QuickConnectManager: ObservableObject {
     // Storage key for device history
     private static let DEVICE_HISTORY_KEY = "deviceHistory"
     
-    // Store last connected devices per network (key: Mac IP, value: Device)
+    /// Where the phone that connected last is kept, for networks it hasn't been used on.
+    private static let LAST_DEVICE_KEY = "last"
+
+    // Store last connected devices per network (key: subnet such as "192.168.1", value: Device)
     @Published var lastConnectedDevices: [String: Device] = [:]
     
     // Track which device is currently being connected to 
@@ -31,47 +34,44 @@ class QuickConnectManager: ObservableObject {
     
     // MARK: - Public Interface
     
-    /// Gets the last connected device for the current network
+    /// Gets the last connected device for the current network, or the last one on any network.
+    /// Its address may be from that other network.
     func getLastConnectedDevice() -> Device? {
-        guard let currentIP = getCurrentMacIP() else { return nil }
-        return lastConnectedDevices[currentIP]
+        return deviceForCurrentNetwork() ?? lastConnectedDevices[Self.LAST_DEVICE_KEY]
+    }
+
+    private func deviceForCurrentNetwork() -> Device? {
+        return currentNetworks().lazy.compactMap { self.lastConnectedDevices[$0] }.first
     }
     
     /// Saves a device as the last connected for the current network
     func saveLastConnectedDevice(_ device: Device) {
-        guard let currentMacIP = getCurrentMacIP() else {
-            print("[quick-connect] Cannot save device - no current Mac IP available")
-            return
-        }
-        
-        let isBLE = device.ipAddress == "Bluetooth LE" || device.ipAddress == "BLE"
+        let networks = currentNetworks()
         
         DispatchQueue.main.async {
-            if isBLE {
-                if let existing = self.lastConnectedDevices[currentMacIP] {
-                    let existingIsBLE = existing.ipAddress == "Bluetooth LE" || existing.ipAddress == "BLE"
-                    if !existingIsBLE {
-                        print("[quick-connect] Not overwriting existing Wi-Fi device (\(existing.name): \(existing.ipAddress)) with BLE device")
-                        return
-                    }
+            for key in networks + [Self.LAST_DEVICE_KEY] {
+                if device.isBLE, let existing = self.lastConnectedDevices[key], !existing.isBLE {
+                    print("[quick-connect] Not overwriting existing Wi-Fi device (\(existing.name): \(existing.ipAddress)) with BLE device")
+                    continue
                 }
+                self.lastConnectedDevices[key] = device
             }
-            
-            self.lastConnectedDevices[currentMacIP] = device
             self.saveDeviceHistoryToDisk()
-            print("[quick-connect] Saved last connected device for network \(currentMacIP): \(device.name) (\(device.ipAddress))")
+            print("[quick-connect] Saved last connected device for network \(networks.joined(separator: ", ")): \(device.name) (\(device.ipAddress))")
         }
     }
     
     /// Clears the last connected device for the current network
     func clearLastConnectedDevice() {
-        guard let currentMacIP = getCurrentMacIP() else { return }
+        let networks = currentNetworks()
         
         DispatchQueue.main.async {
-            self.lastConnectedDevices.removeValue(forKey: currentMacIP)
+            for key in networks + [Self.LAST_DEVICE_KEY] {
+                self.lastConnectedDevices.removeValue(forKey: key)
+            }
             self.saveDeviceHistoryToDisk()
         }
-        print("[quick-connect] Cleared last connected device for network \(currentMacIP)")
+        print("[quick-connect] Cleared last connected device for network \(networks.joined(separator: ", "))")
     }
     
     /// Attempts to wake up and reconnect to a specific discovered device
@@ -144,6 +144,12 @@ class QuickConnectManager: ObservableObject {
             return
         }
         
+        // Another network can have someone else's device at that address.
+        guard deviceForCurrentNetwork() != nil || DiscoveryManager.shared.isIPOnLocalNetwork(lastDevice.ipAddress) else {
+            print("[quick-connect] \(lastDevice.name) was last used on another network, waiting for it to be discovered")
+            return
+        }
+        
         print("[quick-connect] Attempting to wake up device: \(lastDevice.name) at \(lastDevice.ipAddress)")
         print("[quick-connect] Will try HTTP port \(Self.ANDROID_HTTP_WAKEUP_PORT), then UDP port \(Self.ANDROID_UDP_WAKEUP_PORT) if needed")
         
@@ -160,10 +166,21 @@ class QuickConnectManager: ObservableObject {
     
     // MARK: - Private Implementation
     
-    private func getCurrentMacIP() -> String? {
-        return WebSocketServer.shared.getLocalIPAddress(
-            adapterName: AppState.shared.selectedNetworkAdapterName
-        )
+    /// The networks this Mac is on. A VPN only counts when there is nothing else, so turning it on or off doesn't
+    /// look like another network.
+    private func currentNetworks() -> [String] {
+        var adapters = WebSocketServer.shared.getAvailableNetworkAdapters()
+        if let selected = AppState.shared.selectedNetworkAdapterName,
+           let match = adapters.first(where: { $0.name == selected }) {
+            adapters = [match]
+        }
+        let local = adapters.filter { adapter in !["utun", "ipsec", "ppp"].contains { adapter.name.hasPrefix($0) } }
+        let networks = (local.isEmpty ? adapters : local).map { Self.subnet(of: $0.address) }
+        return Array(Set(networks)).sorted()
+    }
+
+    private static func subnet(of address: String) -> String {
+        return address.split(separator: ".").prefix(3).joined(separator: ".")
     }
     
     private func getCurrentMacPort() -> UInt16? {
@@ -182,10 +199,30 @@ class QuickConnectManager: ObservableObject {
             return
         }
         
-        self.lastConnectedDevices = history
+        self.lastConnectedDevices = Self.migrated(history)
         print("[quick-connect] Loaded device history for \(history.count) networks")
     }
     
+    /// Earlier versions used all of the Mac's addresses as the key, in whatever order they came.
+    private static func migrated(_ history: [String: Device]) -> [String: Device] {
+        var result: [String: Device] = [:]
+        for (key, device) in history {
+            let addresses = key.split(separator: ",").map(String.init).filter { $0.split(separator: ".").count == 4 }
+            guard !addresses.isEmpty else {
+                result[key] = device
+                continue
+            }
+            let local = addresses.filter { !$0.hasPrefix("100.") }
+            for network in (local.isEmpty ? addresses : local).map(subnet(of:)) {
+                // Prefer the entry with the phone's address on the same network.
+                if result[network] == nil || subnet(of: device.ipAddress) == network {
+                    result[network] = device
+                }
+            }
+        }
+        return result
+    }
+
     // MARK: - Wake-up Implementation
     
     private func sendWakeUpRequest(to device: Device) async {
