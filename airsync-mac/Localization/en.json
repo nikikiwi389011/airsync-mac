@@ -259,7 +259,7 @@
   "audioShare.on.yourPhone": "your phone",
   "audioShare.on.mac": "On this Mac",
   "audioShare.muted": "Mac sound is muted",
-  "audioShare.muted.text": "Your headphones stopped playing it",
+  "audioShare.muted.text": "Until its media is paused",
   "audioShare.unmute": "Play here",
   "audioShare.problem.capture": "This Mac's sound couldn't be captured.",
   "audioShare.problem.permission": "No sound captured yet. If something is playing, allow AirSync Island in System Settings > Privacy & Security > Screen & System Audio Recording.",

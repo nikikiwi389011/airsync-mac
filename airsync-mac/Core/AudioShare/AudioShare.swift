@@ -12,8 +12,8 @@
 //  While this Mac mirrors the phone's screen, the phone's sound always plays here: merged sound that was
 //  stopped is merged again, and otherwise it goes to whatever this Mac's sound plays on.
 //
-//  Each new audio device is asked about first. If headphones disconnect, the other device's media is paused, so
-//  nothing suddenly plays from its speakers.
+//  Each new audio device is asked about first. However merged sound ends, the other device's media is paused, so
+//  nothing suddenly plays from its speakers. Only the sound of mirroring goes back to the phone.
 //
 
 import AppKit
@@ -70,7 +70,7 @@ final class AudioShare: ObservableObject {
         case off
         case starting
         case sharing
-        /// The phone's headphones went away, so this Mac is kept quiet until its media stops or the user decides.
+        /// Sound no longer goes to the phone, so this Mac is kept quiet until its media stops or the user decides.
         case muted
     }
 
@@ -100,6 +100,7 @@ final class AudioShare: ObservableObject {
             UserDefaults.standard.set(isEnabled, forKey: "audioShareEnabled")
             decision = nil
             problem = nil
+            if !isEnabled, state == .muted { stop() }
             isEnabled || isMirroring ? mac.start() : mac.stop()
             update()
         }
@@ -146,6 +147,8 @@ final class AudioShare: ObservableObject {
     private let player = PhoneSoundPlayer()
     private var playerStart = Date()
     private var idleTask: Task<Void, Never>?
+    /// Checks that the phone answers before merging.
+    private var reachTask: Task<Void, Never>?
     /// Ready to play the phone's sound, but it isn't playing anything.
     @Published private(set) var isWaiting = false
 
@@ -196,7 +199,15 @@ final class AudioShare: ObservableObject {
             }
             .store(in: &observers)
         NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)
-            .sink { [weak self] _ in self?.player.quit() }
+            .sink { [weak self] _ in
+                guard let self else { return }
+                self.player.quit()
+                if self.isSharingToPhone, self.mac.isPlaying {
+                    // Its sound comes back here once AirSync is gone, so give apps a moment to pause.
+                    MacInfoSyncManager.shared.pause()
+                    Thread.sleep(forTimeInterval: 0.5)
+                }
+            }
             .store(in: &observers)
         PhoneSoundPlayer.stopLeftover()
         objectWillChange
@@ -234,6 +245,17 @@ final class AudioShare: ObservableObject {
 
     /// For the headphones connected now, whatever is saved for them.
     func setMerged(_ merge: Bool) {
+        reachTask?.cancel()
+        guard merge, let target, target.direction == .toMac, !isMerged else { return apply(merge) }
+        reachTask = Task { [weak self] in
+            // If the phone can't be reached, ADB shows as disconnected, which the card explains.
+            let isReachable = await ADBWatcher.shared.checkBeforeUse()
+            guard !Task.isCancelled, isReachable, let self, self.target == target else { return }
+            self.apply(true)
+        }
+    }
+
+    private func apply(_ merge: Bool) {
         guard let target else { return }
         isPaused = !merge && isMerged
         decision = (target, merge)
@@ -400,11 +422,10 @@ final class AudioShare: ObservableObject {
                 if active != goal { self.active = goal }
                 intoHeadphones = mac.output != nil
             } else if active != goal {
-                let refused = target != nil && !(merge ?? (choice != .never))
-                end(onPurpose: !isEnabled || refused || (active.isMirror && phone?.inCall == false))
+                end()
             }
         }
-        if state == .muted, !wanted, !isEnabled || mac.output != nil { stop() }
+        if state == .muted, !wanted, mac.output != nil { stop() }
         // While the Mac is kept quiet, its sound only comes back for headphones.
         if let goal, problem == nil, state == .off || (state == .muted && !goal.isMirror) {
             switch goal.direction {
@@ -448,13 +469,13 @@ final class AudioShare: ObservableObject {
         }
     }
 
-    private func end(onPurpose: Bool) {
+    private func end() {
         guard let active else { return }
         switch active.direction {
         case .toPhone:
-            onPurpose || mac.output != nil || tap == nil ? stop() : mute()
+            mac.output != nil || tap == nil ? stop() : mute()
         case .toMac:
-            if onPurpose || phone?.output != nil {
+            if phone?.output != nil || (active.isMirror && phone?.inCall == false) {
                 stop()
             } else if phone?.inCall == true {
                 // At once, so the phone can ring. Paused, so its media doesn't carry on from its speaker afterwards.
@@ -534,9 +555,9 @@ final class AudioShare: ObservableObject {
         print("[audio-share] Waiting for the phone to play something")
     }
 
-    /// This Mac's headphones are gone, so keep both quiet until the phone has paused.
+    /// The phone's sound would carry on from its speaker, so keep both quiet until it has paused.
     private func pausePhoneAndStop() {
-        print("[audio-share] Headphones are gone, pausing the phone")
+        print("[audio-share] No longer merged, pausing the phone")
         player.freeze()
         idleTask?.cancel()
         idleTask = nil
@@ -612,7 +633,7 @@ final class AudioShare: ObservableObject {
         tap?.stopReading()
     }
 
-    /// The phone's headphones or connection went away.
+    /// This Mac's sound would carry on from its speakers.
     private func mute() {
         endSession()
         active = nil
@@ -621,7 +642,7 @@ final class AudioShare: ObservableObject {
             stop()
             return
         }
-        print("[audio-share] Headphones are gone, keeping the Mac quiet")
+        print("[audio-share] No longer merged, keeping the Mac quiet")
         state = .muted
         MacInfoSyncManager.shared.pause()
         let meter = SoundMeter()
@@ -633,7 +654,7 @@ final class AudioShare: ObservableObject {
             repeat {
                 try? await Task.sleep(for: .seconds(1))
                 guard !Task.isCancelled, self?.state == .muted else { return }
-            } while Date().timeIntervalSince(meter.lastSound) < 3
+            } while Date().timeIntervalSince(meter.lastSound) < 2
             self?.stop()
             self?.update()
         }
