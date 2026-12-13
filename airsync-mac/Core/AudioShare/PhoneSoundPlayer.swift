@@ -13,12 +13,14 @@ final class PhoneSoundPlayer {
     private static var scrcpyPath: String?
 
     private var process: Process?
+    private var isQuitting = false
 
     var isRunning: Bool { process != nil }
 
     /// Calls `ended` with scrcpy's last words if it stops by itself.
     /// `delay` is how many milliseconds of sound to keep ready for when Wi-Fi is slow.
     func start(serial: String, adb: String, delay: Int, ended: @escaping @MainActor (String) -> Void) throws {
+        guard !isQuitting else { throw CancellationError() }
         stop()
         Self.stopLeftover()
         if Self.scrcpyPath == nil {
@@ -62,8 +64,14 @@ final class PhoneSoundPlayer {
         UserDefaults.standard.removeObject(forKey: Self.pidKey)
     }
 
+    /// Mirroring ends as well, and the sound would start again after that.
+    func quit() {
+        isQuitting = true
+        stop()
+    }
+
     /// After a crash, the last one would keep playing.
-    private static func stopLeftover() {
+    static func stopLeftover() {
         let pid = pid_t(UserDefaults.standard.integer(forKey: pidKey))
         if pid > 0, processName(pid) == "scrcpy" { kill(pid, SIGKILL) }
     }

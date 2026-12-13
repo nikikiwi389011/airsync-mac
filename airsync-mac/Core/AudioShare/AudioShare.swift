@@ -196,8 +196,9 @@ final class AudioShare: ObservableObject {
             }
             .store(in: &observers)
         NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)
-            .sink { [weak self] _ in self?.player.stop() }
+            .sink { [weak self] _ in self?.player.quit() }
             .store(in: &observers)
+        PhoneSoundPlayer.stopLeftover()
         objectWillChange
             .debounce(for: .milliseconds(100), scheduler: DispatchQueue.main)
             .sink { [weak self] _ in self?.sendStatus() }
