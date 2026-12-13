@@ -107,6 +107,8 @@ class AppState: ObservableObject {
         self.popupSharedImages = UserDefaults.standard.object(forKey: "popupSharedImages") == nil ? true : UserDefaults.standard.bool(forKey: "popupSharedImages")
         let limit = UserDefaults.standard.integer(forKey: "sharedImagePopupsLimit")
         self.sharedImagePopupsLimit = limit == 0 ? 3 : limit
+        self.ringForTimers = UserDefaults.standard.object(forKey: "ringForTimers") as? Bool ?? true
+        self.showNotificationCards = UserDefaults.standard.object(forKey: "showNotificationCards") as? Bool ?? true
         self.popupSharedImagesOnLeft = UserDefaults.standard.bool(forKey: "popupSharedImagesOnLeft")
         self.showSummonedFiles = UserDefaults.standard.object(forKey: "showSummonedFiles") == nil ? true : UserDefaults.standard.bool(forKey: "showSummonedFiles")
 
@@ -821,6 +823,20 @@ class AppState: ObservableObject {
         }
     }
 
+    /// For timers and alarms that ring on the phone.
+    @Published var ringForTimers: Bool {
+        didSet {
+            UserDefaults.standard.set(ringForTimers, forKey: "ringForTimers")
+        }
+    }
+
+    /// AirSync's own, instead of the banners of macOS.
+    @Published var showNotificationCards: Bool {
+        didSet {
+            UserDefaults.standard.set(showNotificationCards, forKey: "showNotificationCards")
+        }
+    }
+
     @Published var showSummonedFiles: Bool {
         didSet {
             UserDefaults.standard.set(showSummonedFiles, forKey: "showSummonedFiles")
@@ -1349,33 +1365,49 @@ class AppState: ObservableObject {
 
     func addNotification(_ notif: Notification) {
         DispatchQueue.main.async {
+            if NotificationCards.shared.isOngoing(notif) {
+                self.hideShownByIsland()
+                return
+            }
             var contentChanged = true
+            var pictureChanged = false
             withAnimation {
                 if let idx = self.notifications.firstIndex(where: { $0.nid == notif.nid }) {
                     let old = self.notifications[idx]
                     contentChanged = (old.title != notif.title || old.body != notif.body || old.actions != notif.actions)
+                    pictureChanged = old.photo != notif.photo || old.picture != notif.picture
                     self.notifications[idx] = notif
                 } else {
                     self.notifications.insert(notif, at: 0)
                 }
             }
             let isAppSilentOnMac = UserDefaults.standard.appSilentNotifications[notif.package] ?? false
-            if notif.priority != "silent" && !isAppSilentOnMac && contentChanged {
-                var appIcon: NSImage? = nil
-                if let iconPath = self.androidApps[notif.package]?.iconUrl {
-                    appIcon = NSImage(contentsOfFile: iconPath)
-                }
+            if notif.priority != "silent" && !isAppSilentOnMac && (contentChanged || pictureChanged) {
+                let appIcon = self.androidApps[notif.package]?.iconUrl.flatMap { NSImage(contentsOfFile: $0) }
+                let showsCard = self.showNotificationCards
+                // Nothing pops up again just for a picture that was added.
+                if showsCard, !self.silenceAllNotifications { NotificationCards.shared.show(notif, icon: appIcon, isNew: contentChanged) }
                 self.postNativeNotification(
                     id: notif.nid,
                     appName: notif.app,
                     title: notif.title,
                     body: notif.body,
-                    appIcon: appIcon,
+                    appIcon: NotificationPicture.forNotificationCenter(notif, icon: appIcon),
                     package: notif.package,
-                    actions: notif.actions
+                    actions: notif.actions,
+                    isQuiet: showsCard || !contentChanged
                 )
             }
         }
+    }
+
+    /// The Island's card of a timer or trip is always up to date, so its notification would only repeat it.
+    /// Others of the same app stay, such as a reminder. Nothing is dismissed on the phone.
+    func hideShownByIsland() {
+        let ids = notifications.filter(NotificationCards.shared.isOngoing).map(\.nid)
+        guard !ids.isEmpty else { return }
+        withAnimation { notifications.removeAll { ids.contains($0.nid) } }
+        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ids)
     }
 
     func postNativeNotification(
@@ -1387,7 +1419,8 @@ class AppState: ObservableObject {
         package: String? = nil,
         actions: [NotificationAction] = [],
         extraActions: [UNNotificationAction] = [],
-        extraUserInfo: [String: Any] = [:]
+        extraUserInfo: [String: Any] = [:],
+        isQuiet: Bool = false
     ) {
         if silenceAllNotifications {
             return
@@ -1395,11 +1428,22 @@ class AppState: ObservableObject {
 
         let center = UNUserNotificationCenter.current()
         let content = UNMutableNotificationContent()
-        content.title = "\(appName) - \(title)"
+        if let package {
+            content.title = title.isEmpty ? appName : title
+            content.subtitle = title.isEmpty ? "" : appName
+            // Notification Center stacks the ones of each app.
+            content.threadIdentifier = package
+        } else {
+            content.title = "\(appName) - \(title)"
+        }
         content.body = body
 
         // Use custom sound if selected, otherwise use default
-        if notificationSound == "default" {
+        if isQuiet {
+            // Only in Notification Center.
+            content.interruptionLevel = .passive
+            content.userInfo["quiet"] = true
+        } else if notificationSound == "default" {
             content.sound = .default
         } else {
             // For system sounds, we need to use the .aiff extension

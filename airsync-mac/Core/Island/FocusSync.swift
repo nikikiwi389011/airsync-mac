@@ -36,6 +36,9 @@ final class FocusSync: ObservableObject {
     @Published private(set) var problem: String?
 
     private let defaults = UserDefaults.standard
+    /// The Mac's state, which macOS only tells through the automations that syncing needs. Without syncing it's the phone's.
+    var isOn: Bool { (isEnabled ? mac ?? phone ?? lastSynced : phone) ?? false }
+
     private var phone: Bool?
     private var mac: Bool?
     // What both had last. The one that differs from it is the one that changed, even while disconnected.
@@ -57,6 +60,7 @@ final class FocusSync: ObservableObject {
         guard url.scheme == Self.urlScheme else { return false }
         if url.host == "focus", ["on", "off"].contains(url.lastPathComponent) {
             mac = url.lastPathComponent == "on"
+            print("[focus-sync] The Mac says Do Not Disturb is \(url.lastPathComponent)")
             reconcile()
         }
         return true

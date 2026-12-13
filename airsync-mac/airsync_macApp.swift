@@ -44,6 +44,7 @@ struct airsync_macApp: App {
         center.requestAuthorization(options: [.alert, .sound, .badge]) { granted, error in
             if let error = error {
                 print("[main-app] Notification permission error: \(error)")
+                center.getNotificationSettings { print("[main-app] Notification status: \($0.authorizationStatus.rawValue), in Notification Center: \($0.notificationCenterSetting.rawValue)") }
             } else {
                 print("[main-app] Notification permission granted: \(granted)")
             }

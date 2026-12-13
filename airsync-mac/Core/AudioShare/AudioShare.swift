@@ -216,6 +216,7 @@ final class AudioShare: ObservableObject {
             .store(in: &observers)
         AudioSharePrompt.shared.start()
         SharedImagePopupManager.shared.start()
+        NotificationCards.shared.start()
         if isEnabled { mac.start() }
     }
 

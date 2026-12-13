@@ -193,6 +193,8 @@ public class SharedImagePopupManager: NSObject, ObservableObject {
     /// Something is asked for or on its way. Only choosing a device needs a window.
     @Published private(set) var showsTransfer = false
 
+    /// 0 while there are none. The cards of notifications go below them.
+    let height = CurrentValueSubject<CGFloat, Never>(0)
     private var panel: NSPanel?
     private var size = CGSize.zero
     private var dismissTimer: Timer?
@@ -259,6 +261,7 @@ public class SharedImagePopupManager: NSObject, ObservableObject {
                 guard let self, !self.showsTransfer, self.activeImages.isEmpty else { return }
                 self.panel?.orderOut(nil)
                 self.panel = nil
+                self.height.send(0)
             }
             return
         }
@@ -302,5 +305,6 @@ public class SharedImagePopupManager: NSObject, ObservableObject {
             NSRect(x: isLeft ? area.minX : area.maxX - size.width, y: area.maxY - above - size.height, width: size.width, height: size.height),
             display: true
         )
+        height.send(isLeft ? 0 : above + size.height)
     }
 }

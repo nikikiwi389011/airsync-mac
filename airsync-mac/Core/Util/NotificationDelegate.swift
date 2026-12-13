@@ -13,7 +13,8 @@ class NotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
     func userNotificationCenter(_ center: UNUserNotificationCenter,
                                 willPresent notification: UNNotification,
                                 withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
-        completionHandler([.banner, .sound])
+        let isQuiet = notification.request.content.userInfo["quiet"] as? Bool == true
+        completionHandler(isQuiet ? [.list] : [.banner, .sound])
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter,

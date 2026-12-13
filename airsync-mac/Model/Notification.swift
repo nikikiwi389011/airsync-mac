@@ -27,6 +27,11 @@ struct Notification: Codable, Identifiable, Equatable {
     let progressMax: Int?
     let progressIndeterminate: Bool?
     let ongoing: Bool?
+    /// The sender, or else what the app shows next to the text. Only for as long as AirSync runs.
+    var photo: Data?
+    var photoIsPerson = false
+    /// What was sent, such as a picture in a chat.
+    var picture: Data?
 
     init(
         title: String,

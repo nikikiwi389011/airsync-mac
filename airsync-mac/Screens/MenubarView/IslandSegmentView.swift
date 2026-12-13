@@ -28,6 +28,70 @@ struct IslandCardView: View {
     @ObservedObject private var store = IslandStore.shared
 
     var body: some View {
+        if item.hasOwnLook { ownLook } else { standard }
+    }
+
+    /// Laid out like the app's notification on the phone, for the ones Essentials shows as they are, such as Transit.
+    private var ownLook: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Group {
+                if let image = store.image(item.appIcon) {
+                    Image(nsImage: image).resizable().scaledToFit()
+                } else {
+                    IslandIconView(item: item, size: 40)
+                }
+            }
+            .frame(width: 40, height: 40)
+
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 9) {
+                    if let image = store.image(item.titleIcon) {
+                        glyph(image, height: 22)
+                    }
+                    VStack(alignment: .leading, spacing: 1) {
+                        if let overline = item.overline {
+                            Text(overline).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                        Text(item.title).font(.system(size: 15, weight: .bold)).lineLimit(1)
+                        HStack(spacing: 5) {
+                            if let badge = store.image(item.badge) {
+                                Image(nsImage: badge).resizable().scaledToFit().frame(height: 17)
+                            }
+                            if let text = item.text {
+                                Text(text).font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(1)
+                            }
+                        }
+                    }
+                }
+                .frame(minHeight: 40)
+
+                if let bar = store.image(item.bar) {
+                    Image(nsImage: bar).resizable().scaledToFit().frame(maxWidth: .infinity)
+                }
+
+                if item.footStart != nil || item.footEnd != nil {
+                    HStack {
+                        Text(item.footStart ?? "")
+                        Spacer(minLength: 8)
+                        Text(item.footEnd ?? "")
+                    }
+                    .font(.system(size: 13, weight: .bold))
+                    .lineLimit(1)
+                }
+
+                if !item.actions.isEmpty {
+                    HStack(spacing: 8) {
+                        ForEach(item.actions.indices, id: \.self) { actionButton($0) }
+                    }
+                    .padding(.top, 4)
+                }
+            }
+        }
+        .padding(14)
+        .segmentStyle()
+    }
+
+    private var standard: some View {
         VStack(spacing: 10) {
             HStack(spacing: 12) {
                 IslandIconView(item: item, size: 36)

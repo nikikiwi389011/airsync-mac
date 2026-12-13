@@ -31,6 +31,7 @@ final class IslandStore: ObservableObject {
     /// Phone clock minus Mac clock, in milliseconds.
     private var clockOffset: Double = 0
     private var deviceObserver: AnyCancellable?
+    private var isFirst = true
 
     private init() {
         let defaults = UserDefaults.standard
@@ -72,7 +73,15 @@ final class IslandStore: ObservableObject {
 
     func setItems(_ next: [IslandItem], phoneTime: Double) {
         clockOffset = phoneTime - Date().timeIntervalSince1970 * 1000
+        // What was already there when the phone connected isn't new.
+        NotificationCards.shared.ongoingChanged(from: isFirst ? nil : items, to: next)
+        isFirst = false
+        Ringing.shared.show(next.filter(\.ringing))
         if items != next { items = next }
+        AppState.shared.hideShownByIsland()
+        // The phone sends them again if they come back.
+        let used = Set(next.flatMap(\.images))
+        if !icons.keys.allSatisfy(used.contains) { icons = icons.filter { used.contains($0.key) } }
     }
 
     func setPhone(_ next: PhoneState) {
@@ -90,6 +99,9 @@ final class IslandStore: ObservableObject {
     }
 
     private func clear() {
+        NotificationCards.shared.ongoingChanged(from: nil, to: [])
+        Ringing.shared.show([])
+        isFirst = true
         items = []
         phone = nil
         FocusSync.shared.phoneChanged(nil)

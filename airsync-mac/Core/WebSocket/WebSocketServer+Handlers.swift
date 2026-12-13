@@ -315,7 +315,7 @@ extension WebSocketServer {
             let progressIndeterminate = dict["progressIndeterminate"] as? Bool
             let ongoing = dict["ongoing"] as? Bool
             
-            let notif = Notification(
+            var notif = Notification(
                 title: title,
                 body: body,
                 app: app,
@@ -328,7 +328,10 @@ extension WebSocketServer {
                 progressIndeterminate: progressIndeterminate,
                 ongoing: ongoing
             )
-            DispatchQueue.main.async {
+            notif.photo = (dict["photo"] as? String).flatMap { Data(base64Encoded: $0) }
+            notif.photoIsPerson = dict["photoIsPerson"] as? Bool ?? false
+            notif.picture = (dict["picture"] as? String).flatMap { Data(base64Encoded: $0) }
+            DispatchQueue.main.async { [notif] in
                 AppState.shared.addNotification(notif)
             }
         }

@@ -59,6 +59,12 @@ nonisolated struct IslandItem: Decodable, Identifiable, Equatable {
     let glyph: Bool
     let titleIcon: String?
     let badge: String?
+    /// For a card that looks like the app's own: its icon, a line above the title, its progress bar, and the texts below.
+    var appIcon: String?
+    var overline: String?
+    var bar: String?
+    var footStart: String?
+    var footEnd: String?
     let progress: Double?
     let indeterminate: Bool
     let segments: [Segment]?
@@ -66,7 +72,14 @@ nonisolated struct IslandItem: Decodable, Identifiable, Equatable {
     let at: Double?
     let until: Double?
     let ringing: Bool
+    /// Goes up when the app alerts about a change, such as the next turn.
+    var alerts: Int?
     let actions: [String]
+
+    var hasOwnLook: Bool { bar != nil || footStart != nil || footEnd != nil }
+
+    /// Everything IslandStore has to keep an image for.
+    var images: [String] { [icon, titleIcon, badge, appIcon, bar].compactMap { $0 } }
 
     /// How often the short value changes by itself, in seconds.
     var refreshInterval: Double? {

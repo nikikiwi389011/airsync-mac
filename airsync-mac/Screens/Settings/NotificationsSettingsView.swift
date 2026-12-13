@@ -41,11 +41,16 @@ struct NotificationsSettingsView: View {
                             .toggleStyle(.switch)
                     }
 
+                    SettingsToggleView(name: L("settings.notifications.cards"), icon: "rectangle.stack", isOn: $appState.showNotificationCards)
+
+                    SettingsToggleView(name: L("settings.notifications.ringTimers"), icon: "alarm", isOn: $appState.ringForTimers)
+
                     HStack {
                         Label(L("settings.notifications.system"), systemImage: "bell.badge")
                         Spacer()
 
-                        if notificationsGranted {
+                        // The cards have the same sound.
+                        if notificationsGranted || appState.showNotificationCards {
                             Picker("", selection: $appState.notificationSound) {
                                 Text(L("settings.notifications.sound.default")).tag("default")
                                 ForEach(SystemSounds.availableSounds, id: \.self) { sound in
@@ -62,7 +67,8 @@ struct NotificationsSettingsView: View {
                             }
                             .buttonStyle(.borderless)
                             .help("Test notification sound")
-                        } else {
+                        }
+                        if !notificationsGranted {
                             GlassButtonView(
                                 label: L("settings.notifications.grant"),
                                 systemImage: "bell.badge",
