@@ -273,6 +273,12 @@ extension WebSocketServer {
         sendMessage(type: "mirrorScreen", data: ["off": off, "shown": shown])
     }
 
+    /// Files dragged on the phone are leaving the mirror, so AirSync there should take them ("take"), or they came
+    /// back ("leave"). "done" means this Mac has them.
+    func sendMirrorDrag(action: String, id: String = "") {
+        sendMessage(type: "mirrorDrag", data: ["action": action, "id": id])
+    }
+
     // MARK: - Volume Controls
 
     // These names are the ones the Android app accepts. Over Bluetooth it uses others (see sendOverBLE).

@@ -55,6 +55,7 @@ enum MessageType: String, Codable {
     case audioAnswer
     case audioVolume
     case mirrorTouch
+    case fileDrag
 }
 
 struct Message: Codable {

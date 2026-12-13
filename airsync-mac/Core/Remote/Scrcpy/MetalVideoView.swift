@@ -77,10 +77,16 @@ struct MetalVideoView: NSViewRepresentable {
 
         override func mouseDown(with event: NSEvent) {
             window?.makeFirstResponder(self)
+            MirrorDrag.shared.pressed()
             sendTouchEvent(action: 0, event: event)
         }
-        override func mouseUp(with event: NSEvent) { sendTouchEvent(action: 1, event: event) }
-        override func mouseDragged(with event: NSEvent) { sendTouchEvent(action: 2, event: event) }
+        override func mouseUp(with event: NSEvent) {
+            if !MirrorDrag.shared.released(event, in: self) { sendTouchEvent(action: 1, event: event) }
+        }
+        override func mouseDragged(with event: NSEvent) {
+            let isTaken = MirrorDrag.shared.dragged(event, in: self) { [weak self] in self?.sendTouchEvent(action: 1, event: event) }
+            if !isTaken { sendTouchEvent(action: 2, event: event) }
+        }
         
         // Keyboard event handling
         override func keyDown(with event: NSEvent) {
