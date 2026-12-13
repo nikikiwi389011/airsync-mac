@@ -19,11 +19,11 @@ struct AudioShareCardView: View {
             if appState.isMirroring {
                 EmptyView()
             } else if share.isPlayingMirror {
-                card(icon: "iphone", title: L("audioShare.mirror"), text: share.problem ?? L("audioShare.mirror.playing"), button: L("audioShare.stop")) {
+                card(icon: LinkIcon.cast, badge: "iphone", title: L("audioShare.mirror"), text: share.problem ?? L("audioShare.mirror.playing"), button: L("audioShare.stop")) {
                     share.setMirrorSound(false)
                 }
             } else if share.isMirroring, !share.isMerged, share.mirrorStopped || share.problem != nil, share.target?.direction != .toMac {
-                card(icon: "iphone", title: L("audioShare.mirror"), text: share.problem ?? L("audioShare.mirror.stopped"), button: L("audioShare.mirror.start")) {
+                card(icon: LinkIcon.cast, badge: "iphone", title: L("audioShare.mirror"), text: share.problem ?? L("audioShare.mirror.stopped"), button: L("audioShare.mirror.start")) {
                     share.setMirrorSound(true)
                 }
             }
@@ -49,7 +49,8 @@ struct AudioShareCardView: View {
 
             if let stopped, share.target == nil, share.state == .off, !share.isMirroring {
                 card(
-                    icon: stopped.isMirror ? "iphone" : "headphones",
+                    icon: stopped.isMirror ? LinkIcon.cast : "headphones",
+                    badge: stopped.isMirror ? "iphone" : nil,
                     title: stopped.isMirror ? L("audioShare.mirror") : stopped.name,
                     text: L(stopped.isMirror ? "audioShare.mirror.stopped" : "audioShare.available")
                 )
@@ -66,9 +67,9 @@ struct AudioShareCardView: View {
     }
 
     private func card(
-        icon: String, title: String, place: MenubarCard.Place? = nil, text: String, button: String? = nil, action: @escaping () -> Void = {}
+        icon: String, badge: String? = nil, title: String, place: MenubarCard.Place? = nil, text: String, button: String? = nil, action: @escaping () -> Void = {}
     ) -> some View {
-        MenubarCard(icon: icon, title: title, place: place, text: text, button: button, action: action)
+        MenubarCard(icon: icon, title: title, place: place, badge: badge, text: text, button: button, action: action)
     }
 }
 
@@ -81,26 +82,15 @@ struct MenubarCard: View {
     let icon: String
     let title: String
     var place: Place?
+    /// Only the icon of a place.
+    var badge: String?
     let text: String
     var button: String?
     var action: () -> Void = {}
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: icon)
-                .font(.system(size: 16, weight: .medium))
-                .frame(width: 36, height: 36)
-                .background(Circle().fill(Color.accentColor.opacity(0.45)))
-                .overlay(alignment: .bottomTrailing) {
-                    if let place {
-                        Image(systemName: place.icon)
-                            .font(.system(size: 8, weight: .bold))
-                            .foregroundStyle(.white)
-                            .frame(width: 16, height: 16)
-                            .background(Circle().fill(Color.accentColor))
-                            .offset(x: 3, y: 2)
-                    }
-                }
+            LinkIconCircle(icon: icon, badge: place?.icon ?? badge)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)

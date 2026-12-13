@@ -13,8 +13,9 @@ struct MirrorSegmentView: View {
     var body: some View {
         if appState.isMirroring {
             MenubarCard(
-                icon: "apps.iphone",
+                icon: LinkIcon.mirroring.icon,
                 title: L("menu.mirroring"),
+                badge: LinkIcon.mirroring.badge,
                 text: appState.device?.name ?? "",
                 button: L("menu.mirroring.end"),
                 action: appState.endMirroring

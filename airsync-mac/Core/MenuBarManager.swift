@@ -110,7 +110,11 @@ class MenuBarManager: NSObject {
             BLECentralManager.shared.$connectedDeviceName.map { _ in () }.eraseToAnyPublisher(),
             IslandStore.shared.$volume.map { _ in () }.eraseToAnyPublisher(),
             IslandStore.shared.$items.map { _ in () }.eraseToAnyPublisher(),
-            IslandStore.shared.$showInMenuBar.map { _ in () }.eraseToAnyPublisher()
+            IslandStore.shared.$showInMenuBar.map { _ in () }.eraseToAnyPublisher(),
+            AudioShare.shared.objectWillChange.eraseToAnyPublisher(),
+            appState.$isNativeMirroring.map { _ in () }.eraseToAnyPublisher(),
+            appState.$isSidebarMirroring.map { _ in () }.eraseToAnyPublisher(),
+            appState.$isNativeDesktopMirroring.map { _ in () }.eraseToAnyPublisher()
         ]
         
         Publishers.MergeMany(group1)
@@ -332,6 +336,14 @@ struct MenubarStatusView: View {
     @ObservedObject var appState = AppState.shared
     @ObservedObject var bleManager = BLECentralManager.shared
     @ObservedObject var island = IslandStore.shared
+    @ObservedObject private var audio = AudioShare.shared
+
+    /// Says at a glance that the phone is mirrored, or that sound is merged.
+    private var link: LinkIcon? {
+        if appState.isMirroring || audio.isPlayingMirror { return .mirroring }
+        if audio.isMerged, let target = audio.target { return .merged(target.direction) }
+        return nil
+    }
     
     var body: some View {
         HStack(spacing: 6) {
@@ -339,10 +351,14 @@ struct MenubarStatusView: View {
             
             // 1. Primary Icon
             if appState.showMenubarIcon {
-                let iconName = isConnected ? "iphone.gen3" : "iphone.slash"
-                Image(systemName: iconName)
-                    .font(.system(size: appState.menubarFontSize))
-                    .imageScale(.medium)
+                if isConnected, let link {
+                    LinkIconGlyph(icon: link, size: appState.menubarFontSize)
+                } else {
+                    let iconName = isConnected ? "iphone.gen3" : "iphone.slash"
+                    Image(systemName: iconName)
+                        .font(.system(size: appState.menubarFontSize))
+                        .imageScale(.medium)
+                }
             }
             
             if isConnected {
