@@ -25,6 +25,7 @@ struct airsync_macApp: App {
     @StateObject private var macInfoSyncManager = MacInfoSyncManager.shared
 
     init() {
+        ADBServer.checkPhoneLessOften()
 
         // Initialize NowPlayingPublisher for MPNowPlayingInfoCenter integration
         NowPlayingPublisher.shared.start()

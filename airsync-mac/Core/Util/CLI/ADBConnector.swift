@@ -281,9 +281,40 @@ struct ADBConnector {
         })
     }
 
+    /// Whether the phone answers right now. If not, its connections are dropped, as adb can take minutes to notice and
+    /// wouldn't connect again before that.
+    static func checkConnection(_ serial: String) async -> Bool {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                guard let adbPath = findExecutable(named: "adb", fallbackPaths: possibleADBPaths) else {
+                    return continuation.resume(returning: false)
+                }
+                func answers(_ serial: String, within seconds: Double) -> Bool {
+                    runAndWait(adbPath, ["-s", serial, "shell", "echo ok"], timeout: seconds).contains("ok")
+                }
+                guard !answers(serial, within: 2) else { return continuation.resume(returning: true) }
+                logBinaryDetection("\(serial) doesn't answer, dropping it")
+                runAndWait(adbPath, ["disconnect", serial])
+                // adb's own connection to the same phone. Any other phone answers.
+                let announced = runAndWait(adbPath, ["devices"]).split(separator: "\n")
+                    .compactMap { $0.split(separator: "\t").first.map(String.init) }
+                    .filter { $0.contains("._adb-tls-connect") }
+                for other in announced where !answers(other, within: 1) { runAndWait(adbPath, ["disconnect", other]) }
+                continuation.resume(returning: false)
+            }
+        }
+    }
+
+    static func alertUnreachable() {
+        presentScrcpyAlert(
+            title: "Couldn't Reach Your Phone",
+            informative: "ADB lost its connection and couldn't reconnect. Check that your phone is on the same Wi-Fi and that Wireless Debugging is on."
+        )
+    }
+
     /// Gives up after a few seconds, as a sleeping phone may not answer.
     @discardableResult
-    private static func runAndWait(_ adbPath: String, _ arguments: [String]) -> String {
+    private static func runAndWait(_ adbPath: String, _ arguments: [String], timeout: Double = 4) -> String {
         let task = Process()
         task.executableURL = URL(fileURLWithPath: adbPath)
         task.arguments = arguments
@@ -291,7 +322,7 @@ struct ADBConnector {
         task.standardOutput = pipe
         task.standardError = FileHandle.nullDevice
         guard (try? task.run()) != nil else { return "" }
-        DispatchQueue.global().asyncAfter(deadline: .now() + 4) { if task.isRunning { task.terminate() } }
+        DispatchQueue.global().asyncAfter(deadline: .now() + timeout) { if task.isRunning { task.terminate() } }
         let data = pipe.fileHandleForReading.readDataToEndOfFile()
         return String(decoding: data, as: UTF8.self)
     }
@@ -515,6 +546,16 @@ struct ADBConnector {
         desktop: Bool? = false,
         package: String? = nil
     ) {
+        Task { @MainActor in
+            let before = AppState.shared.adbPort
+            guard await ADBWatcher.shared.checkBeforeUse() else { return alertUnreachable() }
+            // Connecting again can have found another port.
+            let now = AppState.shared.adbPort
+            launchScrcpy(ip: ip, port: now == before ? port : UInt16(now), deviceName: deviceName, desktop: desktop, package: package)
+        }
+    }
+
+    private static func launchScrcpy(ip: String, port: UInt16, deviceName: String, desktop: Bool?, package: String?) {
         let bitrate = AppState.shared.scrcpyBitrate
         let resolution = AppState.shared.scrcpyResolution
         let wiredAdbEnabled = AppState.shared.wiredAdbEnabled

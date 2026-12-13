@@ -33,6 +33,9 @@ final class ADBWatcher {
     /// The user disconnected it, so it stays that way until something connects it again.
     private var isPaused = false
 
+    /// The user may start two things at once.
+    private var useCheck: Task<Bool, Never>?
+
     /// Seconds to wait before each attempt. After that, only a change starts over.
     private let delays: [Double] = [2, 5, 15, 30, 60, 120]
 
@@ -94,6 +97,35 @@ final class ADBWatcher {
     func userDisconnected() {
         isPaused = true
         checkTask?.cancel()
+    }
+
+    /// Once, when the user starts something that needs adb, as its own checks are far apart. Connects again if the phone
+    /// doesn't answer, and returns false if that doesn't work either.
+    func checkBeforeUse() async -> Bool {
+        if let useCheck { return await useCheck.value }
+        let check = Task { await self.reachPhone() }
+        useCheck = check
+        defer { useCheck = nil }
+        return await check.value
+    }
+
+    private func reachPhone() async -> Bool {
+        // What isn't connected, or is by cable, fails right away by itself.
+        guard app.adbConnected, app.adbConnectionMode != .wired, !app.adbConnectedIP.isEmpty else { return true }
+        if app.wiredAdbEnabled {
+            let wired = await withCheckedContinuation { continuation in
+                ADBConnector.getWiredDevices { continuation.resume(returning: $0) }
+            }
+            guard wired.isEmpty else { return true }
+        }
+        if await ADBConnector.checkConnection(serial) { return true }
+
+        print("[adb-watcher] \(serial) didn't answer, connecting again")
+        ADBConnector.connectToADB(ip: phoneIP ?? app.adbConnectedIP, quiet: true)
+        let start = Date()
+        repeat { try? await Task.sleep(for: .milliseconds(100)) } while app.adbConnecting && Date().timeIntervalSince(start) < 5
+        if app.adbConnecting { app.adbConnected = false }
+        return app.adbConnected
     }
 
     /// What was listed before may not be true anymore.

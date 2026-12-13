@@ -20,16 +20,18 @@ class SummonManager {
             return
         }
 
-        ADBConnector.summonScreenshot { [weak self] data in
-            guard let self = self else { return }
-            guard let data = data else {
-                DispatchQueue.main.async {
-                    self.presentFailureAlert()
+        Task { @MainActor in
+            guard await ADBWatcher.shared.checkBeforeUse() else { return ADBConnector.alertUnreachable() }
+            ADBConnector.summonScreenshot { data in
+                guard let data = data else {
+                    DispatchQueue.main.async {
+                        self.presentFailureAlert()
+                    }
+                    return
                 }
-                return
-            }
-            DispatchQueue.main.async {
-                self.handleSummonedScreenshot(data: data)
+                DispatchQueue.main.async {
+                    self.handleSummonedScreenshot(data: data)
+                }
             }
         }
     }

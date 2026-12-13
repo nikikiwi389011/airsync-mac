@@ -1292,34 +1292,41 @@ class AppState: ObservableObject {
     }
 
     func pullFile(path: String) {
-        if useADBWhenPossible && adbConnected {
-            ADBConnector.pull(remotePath: path)
-        } else {
-            WebSocketServer.shared.sendPullRequest(path: path)
+        Task { @MainActor in
+            if useADBWhenPossible, adbConnected, await ADBWatcher.shared.checkBeforeUse() {
+                ADBConnector.pull(remotePath: path)
+            } else {
+                WebSocketServer.shared.sendPullRequest(path: path)
+            }
         }
     }
 
     func pullFolder(path: String) {
-        if useADBWhenPossible && adbConnected {
+        guard useADBWhenPossible && adbConnected else { return }
+        Task { @MainActor in
+            guard await ADBWatcher.shared.checkBeforeUse() else { return ADBConnector.alertUnreachable() }
             ADBConnector.pull(remotePath: path)
         }
     }
 
     func pushItem(at url: URL, to remotePath: String) {
         let isDirectory = (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false
-        
-        if useADBWhenPossible && adbConnected {
-            ADBConnector.push(localPath: url.path, remotePath: remotePath) { success in
-                if success {
-                    // Refresh current directory
-                    self.fetchDirectory(path: self.browsePath)
+        let usesADB = useADBWhenPossible && adbConnected
+
+        Task { @MainActor in
+            if usesADB, await ADBWatcher.shared.checkBeforeUse() {
+                ADBConnector.push(localPath: url.path, remotePath: remotePath) { success in
+                    if success {
+                        // Refresh current directory
+                        self.fetchDirectory(path: self.browsePath)
+                    }
                 }
-            }
-        } else {
-            if isDirectory {
-                print("[state] Network transfer does not support folders.")
-            } else {
+            } else if !isDirectory {
                 WebSocketServer.shared.sendFile(url: url)
+            } else if usesADB {
+                ADBConnector.alertUnreachable()
+            } else {
+                print("[state] Network transfer does not support folders.")
             }
         }
     }

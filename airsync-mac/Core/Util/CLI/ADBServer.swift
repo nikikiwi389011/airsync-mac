@@ -13,6 +13,12 @@ enum ADBServer {
     private static let lock = NSLock()
     private static var restartedAt = Date.distantPast
 
+    /// By default, adb checks every second that the phone is still there, which keeps waking it up. The server reads this
+    /// when it starts, so it has to be set before the first adb command.
+    static func checkPhoneLessOften() {
+        setenv("ADB_TCP_KEEPALIVE_INTERVAL", "30", 0)
+    }
+
     /// Stops the server when AirSync quits, if AirSync started it. The next adb command starts one that works.
     static func stopWithApp() {
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: nil) { _ in

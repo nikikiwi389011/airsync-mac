@@ -17,6 +17,8 @@ class ScrcpyServerManager: NSObject {
     private var adbProcess: Process?
     /// The phone can be listed twice, so adb needs to know which one.
     private var serial: String?
+    /// Goes up whenever mirroring starts or stops, so a start that had to wait can tell it's not wanted anymore.
+    private var session = 0
     
     func startServer(serial: String, desktopMode: Bool = false, completion: @escaping (Bool) -> Void) {
         self.serial = serial
@@ -231,7 +233,19 @@ class ScrcpyServerManager: NSObject {
     func startMirroringSession(appState: AppState, streamClient: ScrcpyStreamClient, desktopMode: Bool = false, completion: @escaping (Bool, String?) -> Void) {
         // Stop any current session first to prevent port/process clashes
         self.stopMirroringSession(streamClient: streamClient)
-        
+        let current = session
+
+        Task { @MainActor in
+            let isReachable = await ADBWatcher.shared.checkBeforeUse()
+            guard current == self.session else { return }
+            guard isReachable else {
+                return completion(false, "Couldn't reach your phone. Check that it's on the same Wi-Fi and that Wireless Debugging is on.")
+            }
+            self.beginMirroringSession(appState: appState, streamClient: streamClient, desktopMode: desktopMode, completion: completion)
+        }
+    }
+
+    private func beginMirroringSession(appState: AppState, streamClient: ScrcpyStreamClient, desktopMode: Bool, completion: @escaping (Bool, String?) -> Void) {
         let wiredAdbEnabled = appState.wiredAdbEnabled
         let wirelessAddress = "\(appState.adbConnectedIP):\(appState.adbPort)"
         let adbConnected = appState.adbConnected
@@ -283,6 +297,7 @@ class ScrcpyServerManager: NSObject {
     }
     
     func stopMirroringSession(streamClient: ScrcpyStreamClient) {
+        session += 1
         MirrorCover.shared.stop()
         streamClient.disconnect()
         ScrcpyControlClient.shared.disconnect()
