@@ -190,11 +190,16 @@ struct ADBConnector {
                     try? process.run()
                     process.waitUntilExit()
                     logBinaryDetection("ADB server killed.")
+                    // adb finds the phone again by itself, which tells its current port.
+                    runAndWait(adbPath, ["start-server"])
+                    Thread.sleep(forTimeInterval: 2)
                 }
 
                 let reported = devicePorts.compactMap { UInt16($0) }
-                discoverADBPorts(adbPath: adbPath, ip: ip, useMdns: reported.isEmpty && fallbackToMdns) { found in
-                    let ports = reported + found.filter { !reported.contains($0) }
+                discoverADBPorts(adbPath: adbPath, ip: ip, useMdns: reported.isEmpty && fallbackToMdns) { current, found in
+                    // What the phone reported can be from before wireless debugging restarted.
+                    var ports: [UInt16] = []
+                    for port in current + reported + found where !ports.contains(port) { ports.append(port) }
                     guard !ports.isEmpty else {
                         logBinaryDetection("No ADB ports reported by the device or found for \(ip).")
                         DispatchQueue.main.async {
@@ -212,8 +217,28 @@ struct ADBConnector {
         }
     }
 
+    /// Each device's state by serial, or nil if adb doesn't answer.
+    static func listDevices(completion: @escaping @MainActor ([String: String]?) -> Void) {
+        DispatchQueue.global(qos: .utility).async {
+            var devices: [String: String]?
+            if let adbPath = findExecutable(named: "adb", fallbackPaths: possibleADBPaths) {
+                let output = runAndWait(adbPath, ["devices"])
+                if output.contains("List of devices") {
+                    devices = [:]
+                    for line in output.split(separator: "\n") {
+                        let parts = line.split(separator: "\t")
+                        if parts.count == 2 { devices?[String(parts[0])] = String(parts[1]) }
+                    }
+                }
+            }
+            DispatchQueue.main.async { completion(devices) }
+        }
+    }
+
     /// Everywhere the port can come from, the surest first. The phone's announcements come and go, so they aren't enough.
-    private static func discoverADBPorts(adbPath: String, ip: String, useMdns: Bool, completion: @escaping ([UInt16]) -> Void) {
+    private static func discoverADBPorts(adbPath: String, ip: String, useMdns: Bool, completion: @escaping (_ current: [UInt16], _ others: [UInt16]) -> Void) {
+        /// In use right now.
+        var current: [UInt16] = []
         var ports: [UInt16] = []
         func add(_ port: UInt16?) {
             if let port, !ports.contains(port) { ports.append(port) }
@@ -226,21 +251,23 @@ struct ADBConnector {
             for device in devices where device[0].hasPrefix("\(ip):") {
                 // Otherwise adb says it's connected already.
                 if device[1] != "device" { runAndWait(adbPath, ["disconnect", device[0]]) }
-                add(device[0].split(separator: ":").last.flatMap { UInt16($0) })
+                let port = device[0].split(separator: ":").last.flatMap { UInt16($0) }
+                if device[1] == "device", let port { current.append(port) }
+                add(port)
             }
 
             // adb connects to phones by their announced name by itself, and the phone knows its own port.
             for device in devices where device[0].contains("._adb-tls-connect") && device[1] == "device" {
                 let state = runAndWait(adbPath, ["-s", device[0], "shell", "dumpsys adb | grep tls_port; ip -4 -o addr"])
                 guard state.contains("inet \(ip)/"), let range = state.range(of: "tls_port=[0-9]+", options: .regularExpression) else { continue }
-                add(UInt16(state[range].dropFirst("tls_port=".count)))
+                if let port = UInt16(state[range].dropFirst("tls_port=".count)) { current.append(port) }
             }
 
             func finish() {
                 DispatchQueue.main.async {
                     // It stays the same until wireless debugging is turned off.
                     if AppState.shared.adbConnectedIP == ip, AppState.shared.adbPort != 5555 { add(AppState.shared.adbPort) }
-                    completion(ports)
+                    completion(current, ports)
                 }
             }
             guard useMdns else { return finish() }

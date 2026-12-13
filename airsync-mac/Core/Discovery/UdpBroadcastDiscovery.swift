@@ -316,7 +316,8 @@ class UdpBroadcastDiscovery: ObservableObject {
         guard type == "presence" else { return }
         
         let name = json["name"] as? String ?? "Unknown Android"
-        let port = json["port"] as? Int ?? 0
+        // Phones don't say it here, and without one they'd never count as reachable over Wi-Fi.
+        let port = json["port"] as? Int ?? 8888
         
         var incomingIps: Set<String> = []
         if let ipsArray = json["ips"] as? [String] {
