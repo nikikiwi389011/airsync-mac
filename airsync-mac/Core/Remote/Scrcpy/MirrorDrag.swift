@@ -75,13 +75,19 @@ final class MirrorDrag: NSObject {
         switch message.action {
         case "start":
             // Otherwise someone drags them with a finger, and they have to stay there.
-            if stage == .idle, isPressed { stage = .onPhone }
+            guard stage == .idle, isPressed else { return }
+            stage = .onPhone
+            // The phone's Island doesn't have to take them then.
+            WebSocketServer.shared.sendMirrorDrag(action: "mirror")
         case "end":
             if stage == .onPhone || stage == .leaving { reset() }
         case "ready":
             guard stage == .leaving else { return }
             stage = .taken
-            sendUp?()
+            // AirSync's window covers the screen there, but the Island and other bars are above it at the edges.
+            if let mirror = view as? MetalVideoView.ScrcpyMTKView {
+                mirror.sendTouch(action: 1, at: NSPoint(x: mirror.bounds.midX, y: mirror.bounds.midY))
+            }
             sendUp = nil
             waitAtMost(seconds: 6)
         case "files":

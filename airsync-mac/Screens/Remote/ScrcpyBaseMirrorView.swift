@@ -199,10 +199,15 @@ struct ScrcpyBaseMirrorView: View {
             if let wallpaperBase64 = appState.currentDeviceWallpaperBase64,
                let data = Data(base64Encoded: wallpaperBase64),
                let image = NSImage(data: data) {
-                Image(nsImage: image)
-                    .resizable()
-                    .aspectRatio(contentMode: .fill)
-                    .blur(radius: 15)
+                // An image that fills is wider than the window, and would widen everything next to it.
+                Color.clear
+                    .overlay {
+                        Image(nsImage: image)
+                            .resizable()
+                            .aspectRatio(contentMode: .fill)
+                            .blur(radius: 15)
+                    }
+                    .clipped()
             } else {
                 Color.clear
             }
@@ -245,6 +250,7 @@ struct ScrcpyBaseMirrorView: View {
                 .font(.system(size: 16, weight: .medium, design: .rounded))
                 .foregroundColor(.primary.opacity(0.8))
                 .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal)
 
             if errorMessage != nil {

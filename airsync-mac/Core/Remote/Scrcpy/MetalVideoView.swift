@@ -280,8 +280,9 @@ struct MetalVideoView: NSViewRepresentable {
             let point = convert(event.locationInWindow, from: nil)
             
             // Coordinate mapping: NSView (flipped Y) to Android (0,0 is top-left)
-            let x = Int32(max(0, min(1.0, point.x / frame.width)) * Double(client.videoWidth))
-            let y = Int32(max(0, min(1.0, 1.0 - (point.y / frame.height))) * Double(client.videoHeight))
+            let position = videoPosition(of: point, in: client)
+            let x = Int32(position.x)
+            let y = Int32(position.y)
             
             // For scrcpy scroll events, positive scrolls left/up, negative scrolls right/down.
             // On macOS:
@@ -306,12 +307,19 @@ struct MetalVideoView: NSViewRepresentable {
             sendTouch(action: action, at: convert(event.locationInWindow, from: nil))
         }
 
+        /// The last pixel is one less than the size. At the size itself, it would be next to the screen.
+        private func videoPosition(of point: NSPoint, in client: ScrcpyStreamClient) -> (x: Double, y: Double) {
+            let width = Double(client.videoWidth), height = Double(client.videoHeight)
+            return (max(0, min(width - 1, point.x / frame.width * width)), max(0, min(height - 1, (1 - point.y / frame.height) * height)))
+        }
+
         func sendTouch(action: UInt8, at point: NSPoint) {
             guard let client = streamClient, client.videoWidth > 0, client.videoHeight > 0 else { return }
             
             // Coordinate mapping: NSView (flipped Y) to Android (0,0 is top-left)
-            let x = UInt32(max(0, min(1.0, point.x / frame.width)) * Double(client.videoWidth))
-            let y = UInt32(max(0, min(1.0, 1.0 - (point.y / frame.height))) * Double(client.videoHeight))
+            let position = videoPosition(of: point, in: client)
+            let x = UInt32(position.x)
+            let y = UInt32(position.y)
             
             ScrcpyControlClient.shared.sendTouchEvent(
                 action: action,
