@@ -34,7 +34,7 @@ struct AudioShareCardView: View {
                 }
             } else if let target = share.target, share.isEnabled, !appState.isMirroring {
                 if share.isMerged, share.state == .sharing {
-                    let text = L(target.direction == .toPhone ? "audioShare.sharing.phone" : share.isWaiting ? "audioShare.waiting" : "audioShare.sharing.mac")
+                    let text = L(target.direction == .toPhone ? "audioShare.sharing.phone" : "audioShare.sharing.mac")
                     card(icon: "headphones", title: target.name, place: place(of: target), text: share.problem ?? text, button: L("audioShare.unmerge")) {
                         share.setMerged(false)
                     }
