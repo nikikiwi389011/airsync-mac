@@ -30,6 +30,10 @@ public class InboundNearbyConnection: NearbyConnection{
 		case initial, receivedConnectionRequest, sentUkeyServerInit, receivedUkeyClientFinish, sentConnectionResponse, sentPairedKeyResult, receivedPairedKeyResult, waitingForUserConsent, receivingFiles, disconnected
 	}
 	
+	private var totalBytes: Int64 = 0
+	private var receivedBytes: Int64 = 0
+	private var reportedPercent = -1
+	
 	override init(connection: NWConnection, id:String) {
 		super.init(connection: connection, id: id)
 	}
@@ -121,8 +125,7 @@ public class InboundNearbyConnection: NearbyConnection{
 			fileInfo.fileHandle?.write(frame.payloadChunk.body)
 			transferredFiles[id]!.bytesTransferred+=Int64(frame.payloadChunk.body.count)
 			fileInfo.progress?.completedUnitCount=transferredFiles[id]!.bytesTransferred
-			let progress = Double(transferredFiles[id]!.bytesTransferred) / Double(fileInfo.meta.size)
-			delegate?.incomingTransferProgress(connection: self, id: String(id), progress: progress)
+			reportProgress(Int64(frame.payloadChunk.body.count))
 		}
 		if (frame.payloadChunk.flags & 1)==1{
 			try? fileInfo.fileHandle?.close()
@@ -131,9 +134,20 @@ public class InboundNearbyConnection: NearbyConnection{
 			completedURLs.append(fileInfo.destinationURL)
 			transferredFiles.removeValue(forKey: id)
 			if transferredFiles.isEmpty{
-				delegate?.transferDidComplete(connection: self)
+				DispatchQueue.main.async { self.delegate?.transferDidComplete(connection: self) }
 				sendDisconnectionAndDisconnect()
 			}
+		}
+	}
+	
+	/// Of all files together, and not for each of the many pieces they arrive in.
+	private func reportProgress(_ bytes: Int64) {
+		receivedBytes += bytes
+		let percent = totalBytes > 0 ? Int(receivedBytes * 100 / totalBytes) : 0
+		guard percent != reportedPercent else { return }
+		reportedPercent = percent
+		DispatchQueue.main.async {
+			self.delegate?.incomingTransferProgress(connection: self, id: self.id, progress: Double(percent) / 100)
 		}
 	}
 	
@@ -148,13 +162,15 @@ public class InboundNearbyConnection: NearbyConnection{
 			fileInfo.fileHandle?.write(payload)
 			transferredFiles[id]!.bytesTransferred+=Int64(payload.count)
 			fileInfo.progress?.completedUnitCount=transferredFiles[id]!.bytesTransferred
-			let progress = Double(transferredFiles[id]!.bytesTransferred) / Double(fileInfo.meta.size)
-			delegate?.incomingTransferProgress(connection: self, id: String(id), progress: progress)
+			reportProgress(Int64(payload.count))
 			try fileInfo.fileHandle?.close()
 			transferredFiles[id]!.fileHandle=nil
 			fileInfo.progress?.unpublish()
 			completedURLs.append(fileInfo.destinationURL)
 			transferredFiles.removeValue(forKey: id)
+			if transferredFiles.isEmpty {
+				DispatchQueue.main.async { self.delegate?.transferDidComplete(connection: self) }
+			}
 			try sendDisconnectionAndDisconnect()
 			return true
 		}
@@ -389,6 +405,7 @@ public class InboundNearbyConnection: NearbyConnection{
 	
 	private func acceptTransfer(){
 		do{
+			totalBytes = transferredFiles.values.reduce(0) { $0 + $1.meta.size }
 			for (id, file) in transferredFiles{
 				FileManager.default.createFile(atPath: file.destinationURL.path, contents: nil)
 				let handle=try FileHandle(forWritingTo: file.destinationURL)

@@ -59,7 +59,7 @@ class SummonManager {
         copyToClipboard(imageData: data)
 
         if AppState.shared.showSummonedFiles {
-            SharedImagePopupManager.shared.show(fileURL: dest)
+            SharedImagePopupManager.shared.show(fileURLs: [dest])
         }
     }
 

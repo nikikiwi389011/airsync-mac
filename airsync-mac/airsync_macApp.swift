@@ -99,7 +99,7 @@ struct airsync_macApp: App {
                         if appState.activeCall == nil || appState.callNotificationMode != .popup {
                             dismissWindow(id: "callWindow")
                         }
-                        if !appState.showingQuickShareTransfer {
+                        if !appState.showingQuickSharePicker {
                             dismissWindow(id: "quickShareWindow")
                         }
                     }
@@ -127,7 +127,7 @@ struct airsync_macApp: App {
                 }
             }
         }
-        .onChange(of: appState.showingQuickShareTransfer) { oldValue, newValue in
+        .onChange(of: appState.showingQuickSharePicker) { oldValue, newValue in
             if newValue {
                 openWindow(id: "quickShareWindow")
             } else {
@@ -314,7 +314,7 @@ struct airsync_macApp: App {
         .defaultSize(width: 320, height: 480)
         .windowStyle(.hiddenTitleBar)
 
-        // Standalone Tool Window for Quick Share
+        // Standalone Tool Window for choosing a device for Quick Share. The rest is in SharedImagePopupManager.
         Window("Quick Share", id: "quickShareWindow") {
             QuickShareTransferSheet()
                 .fixedSize()
@@ -334,8 +334,10 @@ struct airsync_macApp: App {
                     window.isOpaque = false
                     
                     NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { _ in
-                        AppState.shared.showingQuickShareTransfer = false
-                        QuickShareManager.shared.stopDiscovery()
+                        // It also closes once a device was chosen.
+                        MainActor.assumeIsolated {
+                            if QuickShareManager.shared.isPicking { QuickShareManager.shared.cancel() }
+                        }
                     }
                 }))
         }

@@ -39,15 +39,6 @@ class NotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
                 AppState.shared.removeCallEventById(eventId)
             }
         }
-        // Handle Quick Share notification actions
-        else if notificationType == "quickshare" {
-            let transferID = userInfo["transferID"] as? String ?? ""
-            if response.actionIdentifier == "QUICKSHARE_ACCEPT" {
-                QuickShareManager.shared.handleUserConsent(transferID: transferID, accepted: true)
-            } else if response.actionIdentifier == "QUICKSHARE_DECLINE" {
-                QuickShareManager.shared.handleUserConsent(transferID: transferID, accepted: false)
-            }
-        }
         // Handle link open
         else if response.actionIdentifier == "OPEN_LINK" {
             if let urlString = userInfo["url"] as? String, let url = URL(string: urlString) {

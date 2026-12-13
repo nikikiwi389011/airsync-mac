@@ -5,14 +5,7 @@
 
 import Foundation
 import SwiftUI
-import UserNotifications
 @preconcurrency import Combine
-import UniformTypeIdentifiers
-
-struct QuickShareTransferInfo {
-    let device: RemoteDeviceInfo
-    let transfer: TransferMetadata
-}
 
 @MainActor
 public class QuickShareManager: NSObject, ObservableObject, MainAppDelegate, ShareExtensionDelegate {
@@ -48,7 +41,15 @@ public class QuickShareManager: NSObject, ObservableObject, MainAppDelegate, Sha
         case failed(String)
     }
     
-    private var activeIncomingTransfers: [String: QuickShareTransferInfo] = [:]
+    /// The other device, and what it sends or gets.
+    @Published private(set) var peerName = ""
+    @Published private(set) var fileLabel = ""
+    @Published private(set) var isReceiving = false
+    private var isDiscovering = false
+    private var reconnection: AnyCancellable?
+
+    /// Choosing a device needs the window.
+    var isPicking: Bool { transferState == .discovering && autoTargetDeviceName == nil }
 
     // Android advertises a fresh endpoint each session and stale mDNS records can linger,
     // so one phone may show up under several endpoint IDs. Newest is last.
@@ -76,7 +77,6 @@ public class QuickShareManager: NSObject, ObservableObject, MainAppDelegate, Sha
     
     public func startService() {
         guard !isRunning else { return }
-        registerNotificationCategories()
         NearbyConnectionManager.shared.mainAppDelegate = self
         NearbyConnectionManager.shared.becomeVisible()
         isRunning = true
@@ -90,28 +90,13 @@ public class QuickShareManager: NSObject, ObservableObject, MainAppDelegate, Sha
         print("[quickshare] Service stopped")
     }
     
-    private func registerNotificationCategories() {
-        let center = UNUserNotificationCenter.current()
-        let acceptAction = UNNotificationAction(
-            identifier: "QUICKSHARE_ACCEPT",
-            title: Localizer.shared.text("quickshare.accept"),
-            options: .authenticationRequired
-        )
-        let declineAction = UNNotificationAction(
-            identifier: "QUICKSHARE_DECLINE",
-            title: Localizer.shared.text("quickshare.decline")
-        )
-        let incomingCategory = UNNotificationCategory(
-            identifier: "INCOMING_TRANSFERS",
-            actions: [acceptAction, declineAction],
-            intentIdentifiers: []
-        )
-        center.setNotificationCategories([incomingCategory])
-    }
-    
     // MARK: - Outbound Discovery
     
     public func startDiscovery(autoTargetName: String? = nil) {
+        endDiscovery()
+        isDiscovering = true
+        isReceiving = false
+        peerName = autoTargetName ?? ""
         discoveredDevices.removeAll()
         endpointsByName.removeAll()
         resetSendTarget()
@@ -124,11 +109,63 @@ public class QuickShareManager: NSObject, ObservableObject, MainAppDelegate, Sha
         
         // Trigger Quick Share mode on any connected AirSync device
         WebSocketServer.shared.sendQuickShareTrigger()
+        // Again if the phone only comes back now, as it didn't get that.
+        reconnection = IslandStore.shared.$phone
+            .map { $0 != nil }
+            .removeDuplicates()
+            .dropFirst()
+            .filter { $0 }
+            .sink { _ in WebSocketServer.shared.sendQuickShareTrigger() }
     }
     
-    public func stopDiscovery() {
+    /// Stops whatever is going on.
+    func cancel() {
+        stopDiscovery()
+        transferState = .idle
+        AppState.shared.showingQuickShareTransfer = false
+    }
+
+    /// Once the connection is done.
+    private func reset() {
+        endDiscovery()
+        transferState = .idle
+        AppState.shared.showingQuickShareTransfer = false
+    }
+
+    private func endDiscovery() {
+        guard isDiscovering else { return }
+        isDiscovering = false
+        reconnection = nil
         NearbyConnectionManager.shared.stopDeviceDiscovery()
         NearbyConnectionManager.shared.removeShareExtensionDelegate(self)
+    }
+
+    /// Unless something else started meanwhile.
+    private func close(after seconds: Double) {
+        let state = transferState
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(seconds))
+            guard let self, self.transferState == state else { return }
+            self.reset()
+        }
+    }
+
+    private static func describe(_ error: Error) -> String {
+        guard case NearbyError.canceled(let reason) = error else { return L("quickshare.card.problem") }
+        switch reason {
+        case .userRejected: return L("quickshare.card.declined")
+        case .notEnoughSpace: return L("quickshare.card.noSpace")
+        case .userCanceled, .timedOut: return L("quickshare.card.stopped")
+        case .unsupportedType: return L("quickshare.card.problem")
+        }
+    }
+
+    private static func label(_ names: [String]) -> String {
+        names.count == 1 ? names[0] : String(format: L("quickshare.n_files"), names.count)
+    }
+
+    public func stopDiscovery() {
+        endDiscovery()
         discoveredDevices.removeAll()
         endpointsByName.removeAll()
         resetSendTarget()
@@ -166,8 +203,6 @@ public class QuickShareManager: NSObject, ObservableObject, MainAppDelegate, Sha
             NearbyConnectionManager.shared.cancelIncomingTransfer(id: meta.id)
             transferState = .idle
             AppState.shared.showingQuickShareTransfer = false
-            UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ["transfer_" + meta.id])
-            UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["transfer_" + meta.id])
         default:
             transferState = .idle
             AppState.shared.showingQuickShareTransfer = false
@@ -178,6 +213,8 @@ public class QuickShareManager: NSObject, ObservableObject, MainAppDelegate, Sha
         autoTargetTask?.cancel()
         autoTargetTask = nil
         sendTargetName = device.name
+        peerName = device.name
+        fileLabel = Self.label(urls.map(\.lastPathComponent))
         triedEndpointIDs = []
         transferURLs = urls
         transferProgress = 0
@@ -228,123 +265,69 @@ public class QuickShareManager: NSObject, ObservableObject, MainAppDelegate, Sha
     // MARK: - MainAppDelegate (Incoming)
     
     public func obtainUserConsent(for transfer: TransferMetadata, from device: RemoteDeviceInfo) {
+        isReceiving = true
+        peerName = device.name
+        fileLabel = transfer.textDescription ?? Self.label(transfer.files.map(\.name))
+        transferState = .incomingAwaitingConsent(transfer, device)
+
         // Auto-accept if enabled and sender matches connected device
         if AppState.shared.autoAcceptQuickShare,
            let connectedDeviceName = AppState.shared.device?.name,
            device.name == connectedDeviceName {
             print("[quickshare] Auto-accepting transfer \(transfer.id) from \(device.name)")
+            // Links just open.
+            AppState.shared.showingQuickShareTransfer = !transfer.files.isEmpty
             handleUserConsent(transferID: transfer.id, accepted: true)
             return
         }
 
-        let fileStr: String = {
-            if let textTitle = transfer.textDescription {
-                return textTitle
-            } else if transfer.files.count == 1 {
-                return transfer.files[0].name
-            } else {
-                return String(format: Localizer.shared.text("quickshare.n_files"), transfer.files.count)
-            }
-        }()
-        
-        self.transferState = .incomingAwaitingConsent(transfer, device)
         AppState.shared.showingQuickShareTransfer = true
-        
-        let content = UNMutableNotificationContent()
-        content.title = Localizer.shared.text("app.name")
-        content.subtitle = String(format: Localizer.shared.text("quickshare.pin_code"), transfer.pinCode ?? "")
-        content.body = String(format: Localizer.shared.text("quickshare.device_sending_files"), device.name, fileStr)
-        content.sound = UNNotificationSound(named: UNNotificationSoundName("Submarine.aiff"))
-        content.categoryIdentifier = "INCOMING_TRANSFERS"
-        content.userInfo = [
-            "type": "quickshare",
-            "transferID": transfer.id
-        ]
-        
-        content.setValue(false, forKey: "hasDefaultAction")
-        
-        let request = UNNotificationRequest(identifier: "transfer_" + transfer.id, content: content, trigger: nil)
-        UNUserNotificationCenter.current().add(request)
-        
-        self.activeIncomingTransfers[transfer.id] = QuickShareTransferInfo(device: device, transfer: transfer)
+        NSSound(named: "Submarine")?.play()
     }
     
     public func incomingTransfer(id: String, didFinishWith error: Error?) {
-        if let error = error {
-            let content = UNMutableNotificationContent()
-            content.title = Localizer.shared.text("transfer_failed")
-            content.body = error.localizedDescription
-            content.sound = .default
-            let request = UNNotificationRequest(identifier: "transfer_error_" + id, content: content, trigger: nil)
-            UNUserNotificationCenter.current().add(request)
-            
-            self.transferState = .failed(error.localizedDescription)
-            
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-                AppState.shared.showingQuickShareTransfer = false
-                self.transferState = .idle
-            }
+        switch transferState {
+        case .receiving(id) where error != nil || AppState.shared.showingQuickShareTransfer:
+            transferState = .failed(error.map(Self.describe) ?? L("quickshare.card.stopped"))
+            AppState.shared.showingQuickShareTransfer = true
+            close(after: 3)
+        case .incomingAwaitingConsent(let transfer, _) where transfer.id == id: reset()
+        case .receiving(id): reset()
+        default: break
         }
-        
-        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ["transfer_" + id])
-        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["transfer_" + id])
-        activeIncomingTransfers.removeValue(forKey: id)
     }
  
     public func transferDidComplete(id: String, urls: [URL]) {
         print("[quickshare] Transfer \(id) completed on disk with urls: \(urls)")
-        self.transferState = .finished
-        self.transferProgress = 1.0
-        
-        // Pop up overlay if enabled and exactly one file transferred
-        if AppState.shared.popupSharedImages, urls.count == 1, let firstURL = urls.first {
-            DispatchQueue.main.async {
-                SharedImagePopupManager.shared.show(fileURL: firstURL)
-            }
+        let sender = peerName
+        let isCurrent = transferState == .receiving(id)
+        if isCurrent {
+            transferProgress = 1
+            transferState = .finished
         }
-        
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-            AppState.shared.showingQuickShareTransfer = false
-            self.transferState = .idle
+        if AppState.shared.popupSharedImages, !urls.isEmpty {
+            // Takes the place of the progress.
+            if isCurrent { reset() }
+            SharedImagePopupManager.shared.show(fileURLs: urls, from: isCurrent ? sender : nil)
+        } else if isCurrent {
+            close(after: 2)
         }
-    }
-    
-    private func isImage(url: URL) -> Bool {
-        if let type = UTType(filenameExtension: url.pathExtension) {
-            return type.conforms(to: .image)
-        }
-        let imageExtensions = ["jpg", "jpeg", "png", "gif", "bmp", "tiff", "heic", "webp"]
-        let ext = url.pathExtension.lowercased()
-        return imageExtensions.contains(ext)
     }
     
     public func handleUserConsent(transferID: String, accepted: Bool) {
         NearbyConnectionManager.shared.submitUserConsent(transferID: transferID, accept: accepted)
-        if !accepted {
-            activeIncomingTransfers.removeValue(forKey: transferID)
-            if case .incomingAwaitingConsent(let meta, _) = transferState, meta.id == transferID {
-                transferState = .idle
-                AppState.shared.showingQuickShareTransfer = false
-                UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ["transfer_" + transferID])
-                UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["transfer_" + transferID])
-            }
+        guard case .incomingAwaitingConsent(let transfer, _) = transferState, transfer.id == transferID else { return }
+        if accepted {
+            transferProgress = 0
+            transferState = .receiving(transferID)
         } else {
-            if case .incomingAwaitingConsent(let meta, _) = transferState, meta.id == transferID {
-                transferState = .receiving(transferID)
-                transferProgress = 0
-                UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ["transfer_" + transferID])
-                UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["transfer_" + transferID])
-            }
+            reset()
         }
     }
     
     public func incomingTransferProgress(id: String, progress: Double) {
-        self.transferProgress = progress
-        if case .receiving(let activeID) = transferState, activeID == id {
-            // Already in receiving state
-        } else {
-            transferState = .receiving(id)
-        }
+        // Not once it was cancelled.
+        if transferState == .receiving(id) { transferProgress = progress }
     }
     
     // MARK: - ShareExtensionDelegate (Outgoing)
@@ -437,12 +420,11 @@ public class QuickShareManager: NSObject, ObservableObject, MainAppDelegate, Sha
             return
         }
         resetSendTarget()
-        transferState = .failed(error.localizedDescription)
+        // It also fails when it's cancelled here.
+        guard transferState != .idle else { return }
+        transferState = .failed(Self.describe(error))
         removeStagedShareFiles()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
-            AppState.shared.showingQuickShareTransfer = false
-            self.transferState = .idle
-        }
+        close(after: 3)
     }
     
     public func transferAccepted() {
@@ -456,11 +438,9 @@ public class QuickShareManager: NSObject, ObservableObject, MainAppDelegate, Sha
     }
     
     public func transferFinished() {
+        guard transferState != .idle else { return }
         transferState = .finished
         removeStagedShareFiles()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-            AppState.shared.showingQuickShareTransfer = false
-            self.transferState = .idle
-        }
+        close(after: 2)
     }
 }

@@ -17,6 +17,8 @@ final class AudioSharePrompt {
     static let shared = AudioSharePrompt()
 
     private var panel: NSPanel?
+    /// 0 while it's hidden. The cards of files go below it.
+    let height = CurrentValueSubject<CGFloat, Never>(0)
     private var observers: Set<AnyCancellable> = []
     private var connection: AudioShare.Target?
     private var hideTask: Task<Void, Never>?
@@ -60,7 +62,10 @@ final class AudioSharePrompt {
         hideTask?.cancel()
         panel?.orderOut(nil)
         panel = nil
-        guard let content, let screen = NSScreen.main ?? NSScreen.screens.first else { return }
+        guard let content, let screen = NSScreen.main ?? NSScreen.screens.first else {
+            height.send(0)
+            return
+        }
 
         let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.level = .statusBar
@@ -77,6 +82,7 @@ final class AudioSharePrompt {
         panel.setFrame(NSRect(x: area.maxX - size.width, y: area.maxY - size.height, width: size.width, height: size.height), display: true)
         panel.orderFrontRegardless()
         self.panel = panel
+        height.send(size.height)
     }
 }
 

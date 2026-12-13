@@ -215,6 +215,7 @@ final class AudioShare: ObservableObject {
             .sink { [weak self] _ in self?.sendStatus() }
             .store(in: &observers)
         AudioSharePrompt.shared.start()
+        SharedImagePopupManager.shared.start()
         if isEnabled { mac.start() }
     }
 

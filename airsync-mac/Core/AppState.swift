@@ -942,7 +942,9 @@ class AppState: ObservableObject {
     // ADB Transfer Progress
     @Published var isADBTransferring: Bool = false
     @Published var adbTransferringFilePath: String? = nil
+    /// The files are in the corner of the screen, except for choosing a device.
     @Published var showingQuickShareTransfer = false
+    @Published var showingQuickSharePicker = false
 
     @Published var showHiddenFiles: Bool = false {
         didSet {
