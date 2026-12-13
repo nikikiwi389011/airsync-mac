@@ -16,7 +16,8 @@ import AppKit
 import UniformTypeIdentifiers
 
 /// What the phone says about files dragged on it: "start", "end" (dropped there or cancelled), "ready" to take them,
-/// "files" (what was dropped), "copied" (they can be fetched) or "failed".
+/// "files" (what was dropped), "copied" (they can be fetched) or "failed". Those about files that are dragged to it
+/// from this Mac start with "offer", and go to MirrorDropIn.
 nonisolated struct PhoneFileDrag: Decodable {
     struct File: Decodable {
         let name: String
@@ -27,6 +28,7 @@ nonisolated struct PhoneFileDrag: Decodable {
     let action: String
     var id: String?
     var files: [File]?
+    var path: String?
 }
 
 @MainActor
@@ -54,6 +56,8 @@ final class MirrorDrag: NSObject {
     private var stage = Stage.idle
     private weak var view: NSView?
     private var lastEvent: NSEvent?
+    /// The mouse button was pressed on the mirror, and not let go of since.
+    private var isPressed = false
     private var letGo = false
     /// Let go of over the mirror.
     private var isCancelled = false
@@ -70,7 +74,8 @@ final class MirrorDrag: NSObject {
     func phoneSaid(_ message: PhoneFileDrag) {
         switch message.action {
         case "start":
-            if stage == .idle { stage = .onPhone }
+            // Otherwise someone drags them with a finger, and they have to stay there.
+            if stage == .idle, isPressed { stage = .onPhone }
         case "end":
             if stage == .onPhone || stage == .leaving { reset() }
         case "ready":
@@ -149,6 +154,7 @@ final class MirrorDrag: NSObject {
 
     /// True if the phone doesn't need to hear about it, or not yet.
     func released(_ event: NSEvent, in view: NSView) -> Bool {
+        isPressed = false
         switch stage {
         case .idle:
             return false
@@ -172,6 +178,7 @@ final class MirrorDrag: NSObject {
 
     func pressed() {
         if stage == .onMac { reset() }
+        isPressed = true
     }
 
     private func leave() {
@@ -292,6 +299,7 @@ extension MirrorDrag: NSDraggingSource {
     }
 
     func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
+        isPressed = false
         if operation.isEmpty, let transfer { drop(transfer) }
         reset()
     }

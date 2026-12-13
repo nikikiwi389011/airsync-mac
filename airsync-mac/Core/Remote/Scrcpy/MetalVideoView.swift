@@ -33,6 +33,17 @@ struct MetalVideoView: NSViewRepresentable {
         private let keyboard = ScrcpyKeyboard()
         private var hoverArea: NSTrackingArea?
 
+        // Files from this Mac.
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if window != nil { registerForDraggedTypes([.fileURL]) }
+        }
+
+        override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { MirrorDropIn.shared.entered(sender, view: self) }
+        override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation { MirrorDropIn.shared.moved(sender, view: self) }
+        override func draggingExited(_ sender: NSDraggingInfo?) { MirrorDropIn.shared.exited() }
+        override func performDragOperation(_ sender: NSDraggingInfo) -> Bool { MirrorDropIn.shared.dropped(sender, view: self) }
+
         // Lets the phone highlight what's under the pointer, like with a mouse of its own.
         override func updateTrackingAreas() {
             super.updateTrackingAreas()
@@ -90,7 +101,7 @@ struct MetalVideoView: NSViewRepresentable {
         
         // Keyboard event handling
         override func keyDown(with event: NSEvent) {
-            if MirrorCover.shared.keyDown(event) { return }
+            if MirrorCover.shared.keyDown(event) || MirrorDropIn.shared.keyDown(event) { return }
             if ScrcpyControlClient.shared.hasKeyboard {
                 if !keyboard.keyDown(event, androidKeycode: androidKeycode(for: event.keyCode)) { super.keyDown(with: event) }
                 return
@@ -291,9 +302,12 @@ struct MetalVideoView: NSViewRepresentable {
         }
         
         private func sendTouchEvent(action: UInt8, event: NSEvent) {
+            guard !MirrorDropIn.shared.holdsPointer else { return }
+            sendTouch(action: action, at: convert(event.locationInWindow, from: nil))
+        }
+
+        func sendTouch(action: UInt8, at point: NSPoint) {
             guard let client = streamClient, client.videoWidth > 0, client.videoHeight > 0 else { return }
-            
-            let point = convert(event.locationInWindow, from: nil)
             
             // Coordinate mapping: NSView (flipped Y) to Android (0,0 is top-left)
             let x = UInt32(max(0, min(1.0, point.x / frame.width)) * Double(client.videoWidth))

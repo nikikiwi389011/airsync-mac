@@ -26,6 +26,7 @@ struct SidebarMirrorView: View {
             if isMirroring {
                 MetalVideoView(streamClient: streamClient)
                     .overlay { MirrorCoverView() }
+                    .overlay { MirrorDropInView() }
                     .overlay {
                         if streamClient.videoWidth == 0 {
                             ProgressView()

@@ -44,7 +44,7 @@ final class MirrorCover: ObservableObject {
 
     private var isMirroring = false
     /// The virtual display keeps going while the phone sleeps.
-    private var isDesktop = false
+    private(set) var isDesktop = false
     private var wasConnected = false
     /// The phone was woken from here, so its screen can go off again. Otherwise someone is using it.
     private var wokeHere = false
@@ -73,6 +73,7 @@ final class MirrorCover: ObservableObject {
     }
 
     func stop() {
+        MirrorDropIn.shared.stop()
         isMirroring = false
         isBlack = false
         wasAsleep = false

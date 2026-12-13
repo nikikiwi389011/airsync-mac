@@ -279,6 +279,12 @@ extension WebSocketServer {
         sendMessage(type: "mirrorDrag", data: ["action": action, "id": id])
     }
 
+    /// Files from this Mac are dragged over the mirror ("enter"), left it or were cancelled ("cancel"), or were let go
+    /// of there and are on the phone now ("sent").
+    func sendMirrorOffer(action: String, id: String, data: [String: Any] = [:]) {
+        sendMessage(type: "mirrorOffer", data: data.merging(["action": action, "id": id]) { $1 })
+    }
+
     // MARK: - Volume Controls
 
     // These names are the ones the Android app accepts. Over Bluetooth it uses others (see sendOverBLE).

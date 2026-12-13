@@ -282,5 +282,12 @@
   "mirrorCover.sleep": "Let it sleep",
   "mirrorCover.back": "Go back",
   "mirrorCover.home": "Home screen",
-  "mirrorCover.screen": "Turn on phone screen"
+  "mirrorCover.screen": "Turn on phone screen",
+  "mirrorDrop.saveOnly": "Drop to save to Downloads",
+  "mirrorDrop.sending": "Sending…",
+  "mirrorDrop.sending.many": "Sending %d files…",
+  "mirrorDrop.cancel": "Cancel",
+  "mirrorDrop.saved": "Saved to Downloads",
+  "mirrorDrop.saved.many": "Saved %d files to Downloads",
+  "mirrorDrop.failed": "Couldn't send"
 }

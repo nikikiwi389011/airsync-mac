@@ -89,7 +89,13 @@ extension WebSocketServer {
         case .mirrorTouch:
             if let touch: PhoneMirrorTouch = decode(message) { MirrorCover.shared.phoneTouched(touch.action) }
         case .fileDrag:
-            if let drag: PhoneFileDrag = decode(message) { MirrorDrag.shared.phoneSaid(drag) }
+            if let drag: PhoneFileDrag = decode(message) {
+                if drag.action.hasPrefix("offer") {
+                    MirrorDropIn.shared.phoneSaid(drag)
+                } else {
+                    MirrorDrag.shared.phoneSaid(drag)
+                }
+            }
         case .volumeControlResponse:
             handleVolumeControlResponse(message)
         case .volumeControl, .macVolume, .toggleAppNotif, .browseLs, .wakeUpRequest, .macMediaControlResponse, .macInfo, .callControl, .pong:
