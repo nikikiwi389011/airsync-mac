@@ -433,6 +433,14 @@ class AppState: ObservableObject {
             }
         }
     }
+    var isMirroring: Bool { isNativeMirroring || isSidebarMirroring || isNativeDesktopMirroring }
+
+    func endMirroring() {
+        isNativeMirroring = false
+        isSidebarMirroring = false
+        isNativeDesktopMirroring = false
+    }
+
     @Published var temporaryDragLabel: String? = nil
     
     // MARK: - Centralized Media Seekbar State

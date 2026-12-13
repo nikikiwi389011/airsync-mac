@@ -20,6 +20,7 @@ struct MetalVideoView: NSViewRepresentable {
         
         // Pass stream client to view for coordinate mapping
         mtkView.streamClient = streamClient
+        MirrorCover.shared.video = mtkView
         
         context.coordinator.setupMetal(device: mtkView.device!)
         
@@ -83,6 +84,7 @@ struct MetalVideoView: NSViewRepresentable {
         
         // Keyboard event handling
         override func keyDown(with event: NSEvent) {
+            if MirrorCover.shared.keyDown(event) { return }
             if ScrcpyControlClient.shared.hasKeyboard {
                 if !keyboard.keyDown(event, androidKeycode: androidKeycode(for: event.keyCode)) { super.keyDown(with: event) }
                 return
@@ -317,6 +319,7 @@ struct MetalVideoView: NSViewRepresentable {
         private var textureCache: CVMetalTextureCache?
         
         private var currentBuffer: CVPixelBuffer?
+        private var wasBlack = false
         private let lock = NSLock()
         
         func setupMetal(device: MTLDevice) {
@@ -346,7 +349,11 @@ struct MetalVideoView: NSViewRepresentable {
         func updateFrame(_ buffer: CVPixelBuffer) {
             lock.lock()
             currentBuffer = buffer
+            let isBlack = MirrorCover.isBlack(buffer)
+            let changed = isBlack != wasBlack
+            wasBlack = isBlack
             lock.unlock()
+            if changed { DispatchQueue.main.async { MirrorCover.shared.setBlack(isBlack) } }
         }
         
         func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}

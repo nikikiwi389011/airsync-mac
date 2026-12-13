@@ -61,6 +61,9 @@ struct MenubarView: View {
             CallControlSegmentView()
                 .staggeredEntrance(index: 1, isVisible: appState.isMenubarWindowOpen)
             
+            MirrorSegmentView()
+                .staggeredEntrance(index: 2, isVisible: appState.isMenubarWindowOpen)
+
             IslandSegmentView()
                 .staggeredEntrance(index: 2, isVisible: appState.isMenubarWindowOpen)
             

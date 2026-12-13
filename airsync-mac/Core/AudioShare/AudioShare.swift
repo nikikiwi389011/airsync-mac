@@ -58,6 +58,8 @@ nonisolated struct AudioShareStatus: Equatable {
     var problem = ""
     /// Only the phone's sound plays here, for screen mirroring.
     var mirror = false
+    /// AirSync mirrors the phone, so nothing but that and questions should show.
+    var hidden = false
 }
 
 @MainActor
@@ -190,6 +192,7 @@ final class AudioShare: ObservableObject {
             .sink { [weak self] on in
                 self?.isMirroringInApp = on
                 self?.mirroringChanged()
+                self?.sendStatus()
             }
             .store(in: &observers)
         NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)
@@ -335,6 +338,7 @@ final class AudioShare: ObservableObject {
         if isPlayingMirror, status.state != "ask" {
             status = AudioShareStatus(state: "playing", mirror: true)
         }
+        status.hidden = isMirroringInApp
         guard status != sentStatus else { return }
         sentStatus = status
         WebSocketServer.shared.sendAudioStatus(status)

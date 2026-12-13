@@ -75,6 +75,7 @@ struct SideControlBar: View {
     }
     
     private func triggerNavKey(_ keycode: UInt32) {
+        if keycode == 26 { MirrorCover.shared.pressedPower() }
         ScrcpyControlClient.shared.sendKeyEvent(action: 0, keycode: keycode)
         DispatchQueue.global().asyncAfter(deadline: .now() + 0.05) {
             ScrcpyControlClient.shared.sendKeyEvent(action: 1, keycode: keycode)

@@ -255,7 +255,7 @@ extension WebSocketServer {
     func sendAudioStatus(_ status: AudioShareStatus) {
         sendMessage(type: "audioStatus", data: [
             "state": status.state, "name": status.name, "toPhone": status.toPhone, "problem": status.problem,
-            "mirror": status.mirror,
+            "mirror": status.mirror, "hidden": status.hidden,
         ])
     }
 
@@ -265,6 +265,12 @@ extension WebSocketServer {
         sendMessage(type: "audioToMac", data: ["on": on, "pause": pause, "waiting": waiting])
         // The phone's volume keys change this one from now on.
         if on, !waiting { sendMacVolumeUpdate(level: MacRemoteManager.shared.getVolume()) }
+    }
+
+    /// While its screen is off for mirroring, the phone ignores touches and asks what to do instead.
+    /// Once it was turned back on there, the phone's Island shows that it's still mirrored.
+    func sendMirrorScreen(off: Bool, shown: Bool) {
+        sendMessage(type: "mirrorScreen", data: ["off": off, "shown": shown])
     }
 
     // MARK: - Volume Controls

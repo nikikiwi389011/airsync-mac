@@ -4,7 +4,8 @@
 //
 //  Asks whether to merge both devices' sound when headphones connect to either one. It floats below the menu bar
 //  without taking the keyboard, and goes away if the headphones do. The menu's card shows up in the same place for
-//  a moment when merging starts or stops. Neither shows while the menu is open, as it has the same card.
+//  a moment when merging starts or stops, but not while AirSync mirrors the phone. Neither shows while the menu is open,
+//  as it has the same card.
 //
 
 import AppKit
@@ -41,6 +42,8 @@ final class AudioSharePrompt {
     }
 
     private func connectionChanged() {
+        // Says afterwards what's different.
+        guard !AppState.shared.isMirroring else { return }
         let next = AudioShare.shared.connection
         guard next != connection else { return }
         let last = connection

@@ -11,6 +11,9 @@ import Foundation
 nonisolated struct PhoneState: Decodable, Equatable {
     let dnd: Bool
     let ringing: Bool
+    /// Nil if AirSync there is too old to say.
+    var awake: Bool?
+    var locked: Bool?
 }
 
 /// The phone's media volume, sent after this Mac changes it.

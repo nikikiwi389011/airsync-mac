@@ -47,6 +47,7 @@ struct ScrcpyBaseMirrorView: View {
     @ViewBuilder
     private var metalView: some View {
         MetalVideoView(streamClient: streamClient)
+            .overlay { MirrorCoverView() }
             .aspectRatio(safeRatio, contentMode: .fit)
             .cornerRadius(contentCornerRadius)
             .padding(.top, isHovering ? 8 : 0)

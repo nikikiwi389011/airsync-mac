@@ -275,7 +275,7 @@ class ScrcpyServerManager: NSObject {
                     streamClient.connect()
                     ScrcpyControlClient.shared.connect()
                     ScrcpyControlClient.shared.addKeyboard()
-                    if UserDefaults.standard.turnScreenOff { ScrcpyControlClient.shared.setScreenPower(false) }
+                    MirrorCover.shared.start(desktopMode: desktopMode)
                     completion(true, nil)
                 }
             }
@@ -283,6 +283,7 @@ class ScrcpyServerManager: NSObject {
     }
     
     func stopMirroringSession(streamClient: ScrcpyStreamClient) {
+        MirrorCover.shared.stop()
         streamClient.disconnect()
         ScrcpyControlClient.shared.disconnect()
         self.stopServer()
