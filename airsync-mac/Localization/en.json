@@ -337,6 +337,8 @@
   "phonePhotos.link": "Show phone photos in Apple Photos",
   "phonePhotos.link.text": "Adds them to an album named after your phone. To link to them without copying, first turn off “Copy items to the Photos library” in Photos > Settings > General. Originals only open while your phone is connected.",
   "phonePhotos.link.now": "Update Now",
+  "phonePhotos.link.restore": "Restore Album",
+  "phonePhotos.state.albumGone": "The album was deleted in Photos.",
   "phonePhotos.state.photos": "Updates when you open Photos.",
   "phonePhotos.state.phone": "Waiting for your phone's files.",
   "phonePhotos.state.linking": "Adding photos…",

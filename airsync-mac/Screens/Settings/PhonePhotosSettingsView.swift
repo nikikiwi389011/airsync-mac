@@ -18,7 +18,7 @@ struct PhonePhotosSettingsView: View {
                 HStack {
                     caption(status)
                     if photos.state != .linking {
-                        Button(L("phonePhotos.link.now")) { photos.openAndLink() }
+                        Button(L(photos.state == .albumGone ? "phonePhotos.link.restore" : "phonePhotos.link.now")) { photos.openAndLink() }
                     }
                 }
             }
@@ -43,6 +43,7 @@ struct PhonePhotosSettingsView: View {
         case .waitingForPhotos: L("phonePhotos.state.photos")
         case .waitingForPhone: L("phonePhotos.state.phone")
         case .linking: L("phonePhotos.state.linking")
+        case .albumGone: L("phonePhotos.state.albumGone")
         case .done(let count): String(format: L("phonePhotos.state.done"), count)
         case .failed(let problem): problem
         }
