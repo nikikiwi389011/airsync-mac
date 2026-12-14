@@ -112,6 +112,7 @@ class MenuBarManager: NSObject {
             IslandStore.shared.$items.map { _ in () }.eraseToAnyPublisher(),
             IslandStore.shared.$showInMenuBar.map { _ in () }.eraseToAnyPublisher(),
             AudioShare.shared.objectWillChange.eraseToAnyPublisher(),
+            Webcam.shared.$state.map { _ in () }.eraseToAnyPublisher(),
             appState.$isNativeMirroring.map { _ in () }.eraseToAnyPublisher(),
             appState.$isSidebarMirroring.map { _ in () }.eraseToAnyPublisher(),
             appState.$isNativeDesktopMirroring.map { _ in () }.eraseToAnyPublisher()
@@ -337,9 +338,11 @@ struct MenubarStatusView: View {
     @ObservedObject var bleManager = BLECentralManager.shared
     @ObservedObject var island = IslandStore.shared
     @ObservedObject private var audio = AudioShare.shared
+    @ObservedObject private var webcam = Webcam.shared
 
-    /// Says at a glance that the phone is mirrored, or that sound is merged.
+    /// Says at a glance that the phone is a webcam or mirrored, or that sound is merged.
     private var link: LinkIcon? {
+        if webcam.state == .on { return .webcam }
         if appState.isMirroring || audio.isPlayingMirror { return .mirroring }
         if audio.isMerged, let target = audio.target { return .merged(target.direction) }
         return nil

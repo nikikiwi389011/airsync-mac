@@ -64,6 +64,9 @@ struct MenubarView: View {
             MirrorSegmentView()
                 .staggeredEntrance(index: 2, isVisible: appState.isMenubarWindowOpen)
 
+            WebcamSegmentView()
+                .staggeredEntrance(index: 2, isVisible: appState.isMenubarWindowOpen)
+
             IslandSegmentView()
                 .staggeredEntrance(index: 2, isVisible: appState.isMenubarWindowOpen)
             

@@ -56,8 +56,10 @@ enum MessageType: String, Codable {
     case audioVolume
     case mirrorTouch
     case fileDrag
-    // from the phone: what was just taken with it
+    // from the phone: what was just taken with it, and its camera
     case newPhotos
+    case webcamReady
+    case webcamState
 }
 
 struct Message: Codable {

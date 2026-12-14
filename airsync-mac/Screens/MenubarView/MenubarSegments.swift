@@ -10,6 +10,7 @@ import SwiftUI
 struct TopSegmentView: View {
     @ObservedObject var appState = AppState.shared
     @ObservedObject private var island = IslandStore.shared
+    @ObservedObject private var webcam = Webcam.shared
     let toolButtonSize: CGFloat
     let openAndFocusMainWindow: () -> Void
     
@@ -168,6 +169,20 @@ struct TopSegmentView: View {
                             WebSocketServer.shared.ringPhone(!phone.ringing)
                         }
                         .help(phone.ringing ? L("menu.stopRinging") : L("menu.findPhone"))
+                    }
+
+                    // Needs its video to come over Wi-Fi.
+                    if island.phone != nil {
+                        GlassButtonView(
+                            label: L("webcam.title"),
+                            systemImage: webcam.state == .off ? "video" : "video.fill",
+                            iconOnly: true,
+                            primary: webcam.state != .off,
+                            circleSize: toolButtonSize
+                        ) {
+                            webcam.toggle()
+                        }
+                        .help(L(webcam.state == .off ? "webcam.start" : "webcam.stop"))
                     }
 
                     if appState.adbConnected {

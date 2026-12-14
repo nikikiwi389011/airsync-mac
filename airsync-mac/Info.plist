@@ -46,6 +46,8 @@
 		<key>NSAllowsArbitraryLoads</key>
 		<true/>
 	</dict>
+	<key>NSCameraUsageDescription</key>
+	<string>AirSync shows your phone's camera to other apps as a virtual camera. It doesn't use this Mac's own camera.</string>
 	<key>NSAppleEventsUsageDescription</key>
 	<string>AirSync adds your phone's photos to Photos.</string>
 	<key>NSAudioCaptureUsageDescription</key>

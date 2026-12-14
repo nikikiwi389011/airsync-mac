@@ -16,6 +16,7 @@ struct LinkIcon: Equatable {
     let badge: String
 
     static let mirroring = LinkIcon(icon: cast, badge: "iphone")
+    static let webcam = LinkIcon(icon: "video.fill", badge: "iphone")
 
     /// Merged sound, with the device that has the headphones.
     static func merged(_ direction: AudioShare.Direction) -> LinkIcon {

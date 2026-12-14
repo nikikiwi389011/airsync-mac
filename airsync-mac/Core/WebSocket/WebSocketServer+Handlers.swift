@@ -98,6 +98,10 @@ extension WebSocketServer {
             }
         case .newPhotos:
             if let new: NewPhonePhotos = decode(message) { PhonePhotos.shared.arrived(new.items) }
+        case .webcamReady:
+            if let ready: PhoneWebcamReady = decode(message) { Webcam.shared.phoneReady(ready) }
+        case .webcamState:
+            if let state: PhoneWebcamState = decode(message) { Webcam.shared.phoneSaid(state) }
         case .volumeControlResponse:
             handleVolumeControlResponse(message)
         case .volumeControl, .macVolume, .toggleAppNotif, .browseLs, .wakeUpRequest, .macMediaControlResponse, .macInfo, .callControl, .pong:

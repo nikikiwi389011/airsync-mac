@@ -251,6 +251,21 @@ extension WebSocketServer {
         sendMessage(type: "audioStop", data: ["session": session])
     }
 
+    // MARK: - Webcam
+
+    func startWebcam(session: String, wide: Bool) {
+        sendMessage(type: "webcamStart", data: ["session": session, "wide": wide])
+    }
+
+    func setWebcam(lens: Int) { sendMessage(type: "webcamSet", data: ["lens": lens]) }
+
+    /// A larger picture from the widest lens, to follow a face in.
+    func setWebcam(wide: Bool) { sendMessage(type: "webcamSet", data: ["wide": wide]) }
+
+    func stopWebcam() { sendMessage(type: "webcamStop", data: [String: String]()) }
+
+    // MARK: -
+
     /// Shows the question or what's merged on the phone too.
     func sendAudioStatus(_ status: AudioShareStatus) {
         sendMessage(type: "audioStatus", data: [

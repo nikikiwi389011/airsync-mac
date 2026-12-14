@@ -10,7 +10,7 @@ import AppKit
 import Combine
 import SwiftUI
 
-/// The card that asks, in the corner of the screen. It never takes the keyboard.
+/// The card that asks, in the corner of the screen. It never takes the keyboard. The webcam's card shows there too for a moment.
 @MainActor
 final class TransferPrompt: ObservableObject {
     static let shared = TransferPrompt()
@@ -25,7 +25,7 @@ final class TransferPrompt: ObservableObject {
     private var late: Task<Void, Never>?
     private var observers: Set<AnyCancellable> = []
 
-    private var isEmpty: Bool { !showsTransfer }
+    private var isEmpty: Bool { !showsTransfer && !Webcam.shared.showsPopup }
 
     func start() {
         let quickShare = QuickShareManager.shared
@@ -34,6 +34,10 @@ final class TransferPrompt: ObservableObject {
             .merge(with: quickShare.$transferState.map { _ in () }, quickShare.$autoTargetDeviceName.map { _ in () })
             .debounce(for: .milliseconds(50), scheduler: DispatchQueue.main)
             .sink { [weak self] in self?.update() }
+            .store(in: &observers)
+        Webcam.shared.$showsPopup
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.updatePanel() }
             .store(in: &observers)
         AudioSharePrompt.shared.height
             .merge(with: AppState.shared.$popupSharedImagesOnLeft.map { _ in 0 })
@@ -121,12 +125,17 @@ final class TransferPrompt: ObservableObject {
 struct FileShareCards: View {
     @ObservedObject private var prompt = TransferPrompt.shared
     @ObservedObject private var quickShare = QuickShareManager.shared
+    @ObservedObject private var webcam = Webcam.shared
     let onSize: (CGSize) -> Void
 
     var body: some View {
         VStack(spacing: 8) {
             if prompt.showsTransfer {
                 FileTransferCard(manager: quickShare)
+                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
+            }
+            if webcam.showsPopup {
+                WebcamCard()
                     .transition(.opacity.combined(with: .scale(scale: 0.96)))
             }
         }
