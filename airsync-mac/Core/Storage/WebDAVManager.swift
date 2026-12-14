@@ -21,6 +21,11 @@ class WebDAVManager {
     private let queue = DispatchQueue(label: "com.airsync.webdav", qos: .userInitiated)
     /// Changes whenever a mount isn't wanted anymore.
     private var wanted = 0
+
+    /// Main queue.
+    var onMount: (() -> Void)?
+
+    var folder: URL? { isMounted ? mountPoint : nil }
     
     private init() {}
     
@@ -65,6 +70,7 @@ class WebDAVManager {
                     print("[webdav] Successfully mounted Android volume")
                     DispatchQueue.main.async {
                         AppState.shared.objectWillChange.send()
+                        self.onMount?()
                     }
                 } else {
                     print("[webdav] Failed to mount WebDAV volume. Status: \(process.terminationStatus)")

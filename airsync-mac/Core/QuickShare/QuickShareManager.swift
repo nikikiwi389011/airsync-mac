@@ -299,7 +299,6 @@ public class QuickShareManager: NSObject, ObservableObject, MainAppDelegate, Sha
  
     public func transferDidComplete(id: String, urls: [URL]) {
         print("[quickshare] Transfer \(id) completed on disk with urls: \(urls)")
-        let sender = peerName
         let isCurrent = transferState == .receiving(id)
         if isCurrent {
             transferProgress = 1
@@ -308,7 +307,7 @@ public class QuickShareManager: NSObject, ObservableObject, MainAppDelegate, Sha
         if AppState.shared.popupSharedImages, !urls.isEmpty {
             // Takes the place of the progress.
             if isCurrent { reset() }
-            SharedImagePopupManager.shared.show(fileURLs: urls, from: isCurrent ? sender : nil)
+            SharedImagePopupManager.shared.show(fileURLs: urls)
         } else if isCurrent {
             close(after: 2)
         }

@@ -96,6 +96,11 @@ struct QuickShareSettingsView: View {
                 .padding()
                 .glassBoxIfAvailable(radius: 18)
 
+                SettingsHeaderView(title: L("phonePhotos.title"), icon: "photo.on.rectangle")
+                PhonePhotosSettingsView()
+                    .padding()
+                    .glassBoxIfAvailable(radius: 18)
+
                 SettingsHeaderView(title: "Summon", icon: "iphone.pattern.diagonalline.on.rectangle.portrait.dashed")
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {

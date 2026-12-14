@@ -48,6 +48,8 @@ final class NotificationCards: ObservableObject {
 
     private var cards: [Card] = []
     private var ongoingHidesAt: [String: Date] = [:]
+    /// How far down they reach, or 0 while there are none.
+    let height = CurrentValueSubject<CGFloat, Never>(0)
     private var isEmpty: Bool { cards.isEmpty && ongoing.isEmpty && ringing.isEmpty }
     private var panel: NSPanel?
     private var size = CGSize.zero
@@ -78,7 +80,7 @@ final class NotificationCards: ObservableObject {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.updateRinging() }
             .store(in: &observers)
-        SharedImagePopupManager.shared.height
+        TransferPrompt.shared.height
             .merge(with: AudioSharePrompt.shared.height)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.place() }
@@ -266,6 +268,7 @@ final class NotificationCards: ObservableObject {
                 guard let self, self.isEmpty else { return }
                 self.panel?.orderOut(nil)
                 self.panel = nil
+                self.height.send(0)
             }
             return
         }
@@ -304,10 +307,11 @@ final class NotificationCards: ObservableObject {
         guard let panel, size.height > 0, let screen = panel.screen ?? NSScreen.main ?? NSScreen.screens.first else { return }
         let area = screen.visibleFrame
         // All have the same space around them.
-        let above = max(max(SharedImagePopupManager.shared.height.value, AudioSharePrompt.shared.height.value) - 24, 0)
+        let above = max(max(TransferPrompt.shared.height.value, AudioSharePrompt.shared.height.value) - 24, 0)
         panel.setFrame(
             NSRect(x: area.maxX - size.width, y: area.maxY - above - size.height, width: size.width, height: size.height), display: true
         )
+        if height.value != above + size.height { height.send(above + size.height) }
     }
 }
 

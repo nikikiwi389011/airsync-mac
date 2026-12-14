@@ -96,6 +96,8 @@ extension WebSocketServer {
                     MirrorDrag.shared.phoneSaid(drag)
                 }
             }
+        case .newPhotos:
+            if let new: NewPhonePhotos = decode(message) { PhonePhotos.shared.arrived(new.items) }
         case .volumeControlResponse:
             handleVolumeControlResponse(message)
         case .volumeControl, .macVolume, .toggleAppNotif, .browseLs, .wakeUpRequest, .macMediaControlResponse, .macInfo, .callControl, .pong:

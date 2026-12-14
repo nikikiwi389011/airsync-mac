@@ -315,5 +315,17 @@
   "mirrorDrop.cancel": "Cancel",
   "mirrorDrop.saved": "Saved to Downloads",
   "mirrorDrop.saved.many": "Saved %d files to Downloads",
-  "mirrorDrop.failed": "Couldn't send"
+  "mirrorDrop.failed": "Couldn't send",
+  "phonePhotos.title": "Phone Photos",
+  "phonePhotos.showNew": "Show new photos and screenshots",
+  "phonePhotos.showNew.text": "What you take on your phone shows up at the edge of this Mac's screen.",
+  "phonePhotos.link": "Show phone photos in Apple Photos",
+  "phonePhotos.link.text": "Adds them to an album named after your phone. To link to them without copying, first turn off “Copy items to the Photos library” in Photos > Settings > General. Originals only open while your phone is connected.",
+  "phonePhotos.link.now": "Update Now",
+  "phonePhotos.state.photos": "Updates when you open Photos.",
+  "phonePhotos.state.phone": "Waiting for your phone's files.",
+  "phonePhotos.state.linking": "Adding photos…",
+  "phonePhotos.state.done": "%d photos and videos added.",
+  "phonePhotos.problem.permission": "Allow AirSync to control Photos in System Settings > Privacy & Security > Automation.",
+  "phonePhotos.problem.photos": "Photos couldn't add them."
 }
