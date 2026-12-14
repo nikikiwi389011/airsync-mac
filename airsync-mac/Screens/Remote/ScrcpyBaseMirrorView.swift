@@ -36,6 +36,12 @@ struct ScrcpyBaseMirrorView: View {
         return defaultRatio
     }
 
+    /// scrcpy only knows the phone's model.
+    private var title: String {
+        guard isMirroring else { return defaultTitle }
+        return appState.device?.name ?? streamClient.deviceName
+    }
+
     private var contentCornerRadius: CGFloat {
         isHovering ? 24 : 0
     }
@@ -182,7 +188,7 @@ struct ScrcpyBaseMirrorView: View {
         .onChange(of: streamClient.videoHeight) { _, newValue in
             updateWindowConstraints(width: streamClient.videoWidth, height: newValue)
         }
-        .onChange(of: streamClient.deviceName) { _, newValue in
+        .onChange(of: title) { _, newValue in
             currentWindow?.title = newValue
         }
         .frame(minWidth: isDesktopResizeEnabled ? 400 : 200, minHeight: isDesktopResizeEnabled ? 250 : 300)
@@ -225,7 +231,7 @@ struct ScrcpyBaseMirrorView: View {
             HStack {
                 Spacer()
 
-                Text(isMirroring ? streamClient.deviceName : defaultTitle)
+                Text(title)
                     .font(.system(size: 13, weight: .bold, design: .rounded))
                     .foregroundColor(.primary.opacity(0.7))
 
@@ -283,7 +289,7 @@ struct ScrcpyBaseMirrorView: View {
         window.standardWindowButton(.zoomButton)?.isHidden = true
         window.isMovable = false
 
-        window.title = isMirroring ? streamClient.deviceName : defaultTitle
+        window.title = title
 
         if !isDesktopResizeEnabled && isMirroring && streamClient.videoWidth > 0 {
             window.contentAspectRatio = NSSize(width: CGFloat(streamClient.videoWidth), height: CGFloat(streamClient.videoHeight))
