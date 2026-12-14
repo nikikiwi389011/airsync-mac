@@ -48,7 +48,7 @@ struct TopSegmentView: View {
             }
 
             if appState.device != nil {
-                HStack(spacing: 4) {
+                ToolRows {
                     GlassButtonView(
                         label: "Send Clipboard",
                         systemImage: "clipboard",
@@ -158,10 +158,12 @@ struct TopSegmentView: View {
                     if let phone = island.phone {
                         GlassButtonView(
                             label: L("menu.findPhone"),
-                            systemImage: phone.ringing ? "bell.and.waves.left.and.right.fill" : "bell.and.waves.left.and.right",
+                            systemImage: "iphone.radiowaves.left.and.right",
                             iconOnly: true,
                             primary: phone.ringing,
-                            circleSize: toolButtonSize
+                            circleSize: toolButtonSize,
+                            // Wider than the others, so it would be smaller in the same space.
+                            fixedIconSize: toolButtonSize * 0.66
                         ) {
                             WebSocketServer.shared.ringPhone(!phone.ringing)
                         }
