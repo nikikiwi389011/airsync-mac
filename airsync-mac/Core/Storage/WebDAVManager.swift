@@ -16,15 +16,26 @@ class WebDAVManager {
         .appendingPathComponent("Library/Caches/com.airsync.mac/AndroidVolume")
     
     private(set) var isMounted = false
+
+    /// One at a time, as each one first removes what's there.
+    private let queue = DispatchQueue(label: "com.airsync.webdav", qos: .userInitiated)
+    /// Changes whenever a mount isn't wanted anymore.
+    private var wanted = 0
     
     private init() {}
     
     func mount(ipAddress: String, port: Int = 9081, volumeName: String = "Android") {
-        guard !isMounted else { return }
+        wanted += 1
+        mount(ipAddress: ipAddress, port: port, request: wanted, attempt: 1)
+    }
+
+    private func mount(ipAddress: String, port: Int, request: Int, attempt: Int) {
+        guard !isMounted, request == wanted else { return }
         
         let urlString = "http://\(ipAddress):\(port)/"
         
-        DispatchQueue.global(qos: .userInitiated).async {
+        queue.async {
+            guard !self.isMounted else { return }
             // 1. Force unmount and clean directory
             self.unmountSilently()
             
@@ -57,6 +68,12 @@ class WebDAVManager {
                     }
                 } else {
                     print("[webdav] Failed to mount WebDAV volume. Status: \(process.terminationStatus)")
+                    // The phone can still be starting to share its files.
+                    if attempt < 5 {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + Double(attempt) * 4) {
+                            self.mount(ipAddress: ipAddress, port: port, request: request, attempt: attempt + 1)
+                        }
+                    }
                 }
             } catch {
                 print("[webdav] Error in mount process: \(error)")
@@ -65,7 +82,8 @@ class WebDAVManager {
     }
     
     func unmount() {
-        DispatchQueue.global(qos: .userInitiated).async {
+        wanted += 1
+        queue.async {
             self.unmountSilently()
             self.isMounted = false
             DispatchQueue.main.async {
