@@ -109,6 +109,20 @@ final class ADBWatcher {
         return await check.value
     }
 
+    /// Also tries once if adb isn't connected.
+    func connectForUse() async -> Bool {
+        if !app.adbConnected {
+            guard let ip = phoneIP ?? app.device?.ipAddress else { return false }
+            if !app.adbConnecting { ADBConnector.connectToADB(ip: ip, quiet: true) }
+            // It only says that it's connecting a moment later.
+            let start = Date()
+            repeat { try? await Task.sleep(for: .milliseconds(300)) } while app.adbConnecting && !app.adbConnected && Date().timeIntervalSince(start) < 8
+            return app.adbConnected
+        }
+        let isReachable = await checkBeforeUse()
+        return isReachable && app.adbConnected
+    }
+
     private func reachPhone() async -> Bool {
         // What isn't connected, or is by cable, fails right away by itself.
         guard app.adbConnected, app.adbConnectionMode != .wired, !app.adbConnectedIP.isEmpty else { return true }

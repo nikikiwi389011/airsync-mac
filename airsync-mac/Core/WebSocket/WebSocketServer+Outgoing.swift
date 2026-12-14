@@ -243,8 +243,9 @@ extension WebSocketServer {
 
     // MARK: - Sharing sound
 
-    func startAudio(session: String) {
-        sendMessage(type: "audioStart", data: ["session": session])
+    /// Otherwise the phone stops by itself when it has no headphones.
+    func startAudio(session: String, onSpeakers: Bool) {
+        sendMessage(type: "audioStart", data: ["session": session, "speakers": onSpeakers])
     }
 
     func stopAudio(session: String) {
@@ -270,7 +271,9 @@ extension WebSocketServer {
     func sendAudioStatus(_ status: AudioShareStatus) {
         sendMessage(type: "audioStatus", data: [
             "state": status.state, "name": status.name, "toPhone": status.toPhone, "problem": status.problem,
-            "mirror": status.mirror, "hidden": status.hidden,
+            "mirror": status.mirror, "hidden": status.hidden, "speakers": status.speakers,
+            "phoneOutput": status.phoneOutput, "macOutput": status.macOutput, "connecting": status.isConnecting,
+            "enabled": status.isEnabled, "needsADB": status.needsADB,
         ])
     }
 

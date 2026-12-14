@@ -19,8 +19,8 @@ struct LinkIcon: Equatable {
     static let webcam = LinkIcon(icon: "video.fill", badge: "iphone")
 
     /// Merged sound, with the device that has the headphones.
-    static func merged(_ direction: AudioShare.Direction) -> LinkIcon {
-        LinkIcon(icon: "headphones", badge: direction == .toPhone ? "iphone" : "laptopcomputer")
+    static func merged(_ target: AudioShare.Target) -> LinkIcon {
+        LinkIcon(icon: target.onSpeakers ? "speaker.wave.2.fill" : "headphones", badge: target.direction == .toPhone ? "iphone" : "laptopcomputer")
     }
 
     static func image(_ name: String, size: CGFloat) -> some View {

@@ -344,7 +344,7 @@ struct MenubarStatusView: View {
     private var link: LinkIcon? {
         if webcam.state == .on { return .webcam }
         if appState.isMirroring || audio.isPlayingMirror { return .mirroring }
-        if audio.isMerged, let target = audio.target { return .merged(target.direction) }
+        if audio.isMerged, let target = audio.target { return .merged(target) }
         return nil
     }
     

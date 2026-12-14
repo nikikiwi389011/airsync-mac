@@ -9,6 +9,9 @@
 //  Headphones on this Mac: scrcpy brings the phone's sound here. `audioToMac` tells the phone, so it can pause
 //  its media if the connection goes away.
 //
+//  Without headphones, or with some on both devices, there's no telling where sound should go. Then the user can choose a
+//  device, which lasts until they unmerge, the phone disconnects or headphones change that.
+//
 //  While this Mac mirrors the phone's screen, the phone's sound always plays here: merged sound that was
 //  stopped is merged again, and otherwise it goes to whatever this Mac's sound plays on.
 //
@@ -42,6 +45,8 @@ nonisolated struct PhoneAudioAnswer: Decodable {
     let toPhone: Bool
     /// The sound of screen mirroring was stopped, rather than merged sound.
     let mirror: Bool?
+    /// Merge into this device, whatever is connected.
+    let choose: Bool?
 }
 
 /// The phone's volume keys, while its sound plays here.
@@ -51,7 +56,7 @@ nonisolated struct PhoneVolumeChange: Decodable {
 
 /// What the phone shows about merged sound.
 nonisolated struct AudioShareStatus: Equatable {
-    /// "ask", "playing", "ready", "separate" or "none"
+    /// "ask", "playing", "ready", "separate", "choose" or "none"
     var state = "none"
     var name = ""
     var toPhone = false
@@ -60,6 +65,15 @@ nonisolated struct AudioShareStatus: Equatable {
     var mirror = false
     /// AirSync mirrors the phone, so nothing but that and questions should show.
     var hidden = false
+    /// Merged without headphones.
+    var speakers = false
+    /// Headphones on the phone and this Mac, when either can be chosen.
+    var phoneOutput = ""
+    var macOutput = ""
+    var isConnecting = false
+    /// Why nothing can be merged.
+    var isEnabled = true
+    var needsADB = false
 }
 
 @MainActor
@@ -76,16 +90,21 @@ final class AudioShare: ObservableObject {
 
     enum Direction { case toPhone, toMac }
 
-    /// The headphones that sound can be merged into: only when one device has some.
+    /// The headphones that sound can be merged into: only when one device has some, or the user chose a device.
     struct Target: Equatable {
         let output: AudioOutput
         let direction: Direction
         /// Only the phone's sound, on whatever this Mac plays on, while its screen is mirrored.
         var isMirror = false
+        var isChosen = false
+        var onSpeakers = false
 
         static let mirror = Target(output: AudioOutput(name: "", known: false), direction: .toMac, isMirror: true)
 
-        var name: String { output.known ? output.name : L("audioShare.wired") }
+        var name: String {
+            if onSpeakers { return L(direction == .toPhone ? "audioShare.speakers.phone" : "audioShare.speakers.mac") }
+            return AudioShare.name(of: output)
+        }
         var canRemember: Bool { output.known }
     }
 
@@ -116,6 +135,21 @@ final class AudioShare: ObservableObject {
     /// Merged sound was stopped, rather than never merged.
     private var isPaused = false
 
+    /// The device the user chose, and what was connected then.
+    private struct Chosen {
+        let direction: Direction
+        var output: AudioOutput?
+        var other: AudioOutput?
+        let since = Date()
+    }
+
+    private var chosen: Chosen?
+    /// This Mac's menu asks which device to use.
+    @Published var isChoosing = false
+    @Published private(set) var chooseProblem: String?
+    /// Connecting ADB first.
+    @Published private(set) var isConnecting = false
+
     /// This Mac shows the phone's screen.
     private(set) var isMirroring = false
     private var isMirroringInApp = false
@@ -125,7 +159,7 @@ final class AudioShare: ObservableObject {
     /// What's playing here comes out of headphones.
     private var intoHeadphones = false
 
-    private var phone: PhoneAudio?
+    @Published private var phone: PhoneAudio?
     private var sentStatus: AudioShareStatus?
     private let mac = MacAudioState()
     private var observers: Set<AnyCancellable> = []
@@ -184,6 +218,7 @@ final class AudioShare: ObservableObject {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
                 if self?.target?.direction == .toMac { self?.problem = nil }
+                self?.chooseProblem = nil
                 self?.update()
             }
             .store(in: &observers)
@@ -208,6 +243,10 @@ final class AudioShare: ObservableObject {
                     Thread.sleep(forTimeInterval: 0.5)
                 }
             }
+            .store(in: &observers)
+        app.$isMenubarWindowOpen
+            .filter { !$0 }
+            .sink { [weak self] _ in if self?.isChoosing == true { self?.isChoosing = false } }
             .store(in: &observers)
         PhoneSoundPlayer.stopLeftover()
         objectWillChange
@@ -237,7 +276,54 @@ final class AudioShare: ObservableObject {
     /// scrcpy is the only way to get the phone's sound.
     var needsADB: Bool { target?.direction == .toMac && FocusSync.adbTarget() == nil }
 
+    private var isAvailable: Bool { isEnabled && phone != nil && phone?.inCall == false }
+
+    /// Nothing says which device to merge into, so the user has to.
+    var canChoose: Bool { isAvailable && (target == nil || target?.isChosen == true && !isMerged) }
+    /// Whether a button can merge or unmerge, or at least ask.
+    var canToggle: Bool { isAvailable && (canChoose || isMerged || !needsADB) }
+
+    var phoneOutput: String? { phone?.output.map(Self.name) }
+    var macOutput: String? { mac.output.map(Self.name) }
+
+    nonisolated static func name(of output: AudioOutput) -> String { output.known ? output.name : L("audioShare.wired") }
+
     // MARK: - From the user
+
+    func toggle() {
+        if canChoose {
+            chooseProblem = nil
+            isChoosing.toggle()
+        } else {
+            setMerged(!isMerged)
+        }
+    }
+
+    /// Merges into this device's headphones, or its speakers if it has none.
+    func choose(_ direction: Direction) {
+        guard canChoose else { return }
+        reachTask?.cancel()
+        chooseProblem = nil
+        isConnecting = direction == .toMac
+        reachTask = Task { [weak self] in
+            let isReachable = direction == .toPhone ? true : await ADBWatcher.shared.connectForUse()
+            guard !Task.isCancelled, let self else { return }
+            self.isConnecting = false
+            guard self.canChoose else { return }
+            guard isReachable else {
+                self.chooseProblem = L("audioShare.choose.needsADB")
+                return
+            }
+            let outputs = (self.phone?.output, self.mac.output)
+            self.chosen = direction == .toPhone
+                ? Chosen(direction: direction, output: outputs.0, other: outputs.1)
+                : Chosen(direction: direction, output: outputs.1, other: outputs.0)
+            self.isChoosing = false
+            self.mirrorStopped = false
+            self.problem = nil
+            self.update()
+        }
+    }
 
     func answer(merge: Bool, remember: Bool) {
         guard let target = question else { return }
@@ -249,6 +335,7 @@ final class AudioShare: ObservableObject {
     /// For the headphones connected now, whatever is saved for them.
     func setMerged(_ merge: Bool) {
         reachTask?.cancel()
+        isConnecting = false
         guard merge, let target, target.direction == .toMac, !isMerged else { return apply(merge) }
         reachTask = Task { [weak self] in
             // If the phone can't be reached, ADB shows as disconnected, which the card explains.
@@ -260,6 +347,16 @@ final class AudioShare: ObservableObject {
 
     private func apply(_ merge: Bool) {
         guard let target else { return }
+        if target.isChosen, !merge {
+            mirrorStopped = isMirroring && isMerged && target.direction == .toMac
+            chosen = nil
+            // Headphones can have connected since. They were just said no to.
+            decision = findTarget().map { ($0, false) }
+            isPaused = false
+            problem = nil
+            update()
+            return
+        }
         isPaused = !merge && isMerged
         decision = (target, merge)
         // Stopped means it plays on the phone again.
@@ -335,6 +432,10 @@ final class AudioShare: ObservableObject {
             if isPlayingMirror { setMirrorSound(false) }
             return
         }
+        if answer.choose == true {
+            choose(answer.toPhone ? .toPhone : .toMac)
+            return
+        }
         guard let target, answer.name == (target.canRemember ? target.name : ""),
               answer.toPhone == (target.direction == .toPhone) else { return }
         if question == target {
@@ -354,9 +455,16 @@ final class AudioShare: ObservableObject {
 
     private func sendStatus() {
         guard phone != nil else { return }
-        var status = AudioShareStatus()
-        if let target, isEnabled, phone?.inCall == false, !needsADB, state != .muted {
+        var status = AudioShareStatus(isEnabled: isEnabled, needsADB: needsADB)
+        if canChoose {
+            status.state = "choose"
+            status.phoneOutput = phoneOutput ?? ""
+            status.macOutput = macOutput ?? ""
+            status.problem = chooseProblem ?? problem ?? ""
+            status.isConnecting = isConnecting
+        } else if let target, isEnabled, phone?.inCall == false, !needsADB, state != .muted {
             status.name = target.canRemember ? target.name : ""
+            status.speakers = target.onSpeakers
             status.toPhone = target.direction == .toPhone
             status.problem = problem ?? ""
             status.state = question != nil ? "ask" : !isMerged ? "separate" : isWaiting ? "ready" : "playing"
@@ -392,6 +500,7 @@ final class AudioShare: ObservableObject {
     // MARK: - Deciding
 
     private func update() {
+        updateChosen()
         let next = findTarget()
         if next != target {
             target = next
@@ -411,7 +520,7 @@ final class AudioShare: ObservableObject {
         let choice = target.flatMap { devices.index(of: $0.output) }.map { devices[$0].choice } ?? .ask
         let merge = decision?.target == target ? decision?.merge : nil
         let canShare = isEnabled && target != nil && phone?.inCall == false && !needsADB
-        let wanted = canShare && (merge ?? (choice == .always))
+        let wanted = canShare && (target?.isChosen == true || (merge ?? (choice == .always)))
 
         let canMirror = isMirroring && !mirrorStopped && phone?.inCall == false && FocusSync.adbTarget() != nil
         let goal: Target? = wanted ? target : canMirror ? .mirror : nil
@@ -424,6 +533,9 @@ final class AudioShare: ObservableObject {
                 // The same sound, whether it's for mirroring or merged.
                 if active != goal { self.active = goal }
                 intoHeadphones = mac.output != nil
+            } else if active.direction == .toPhone, active.isChosen, let goal, goal.direction == .toPhone, goal.isChosen {
+                // Headphones connected to the phone, which plays through them by itself.
+                if active != goal { self.active = goal }
             } else if active != goal {
                 end()
             }
@@ -438,15 +550,41 @@ final class AudioShare: ObservableObject {
         }
 
         // Mirroring already plays the phone's sound here.
-        let isAnswered = canMirror && target?.direction == .toMac
+        let isAnswered = canMirror && target?.direction == .toMac || target?.isChosen == true
         ask(canShare && merge == nil && choice == .ask && problem == nil && !isAnswered ? target : nil)
         if let tap, tap.excluded != mac.excluded { tap.excluded = mac.excluded }
         updateReading()
         updatePlayer()
+        // Not published, but the phone shows its name.
+        if canChoose, let sentStatus, sentStatus.macOutput != macOutput ?? "" { objectWillChange.send() }
+    }
+
+    /// Ends once headphones disconnect from the chosen device, so nothing carries on from its speakers, or connect to
+    /// the other one, which then counts as usual.
+    private func updateChosen() {
+        guard let last = chosen else { return }
+        guard let phone else {
+            chosen = nil
+            return
+        }
+        var next = last
+        next.output = last.direction == .toPhone ? phone.output : mac.output
+        next.other = last.direction == .toPhone ? mac.output : phone.output
+        // While this Mac plays the phone's sound, the phone also reports headphones that it wasn't playing through.
+        let isSettled = Date().timeIntervalSince(last.since) > 3
+        let isGone = last.output != nil && next.output == nil
+        let isNew = last.other == nil && next.other != nil
+        chosen = isGone || (isNew && isSettled) ? nil : next
     }
 
     private func findTarget() -> Target? {
         guard let phone else { return nil }
+        if let chosen {
+            return Target(
+                output: chosen.output ?? AudioOutput(name: "", known: false), direction: chosen.direction, isChosen: true,
+                onSpeakers: chosen.output == nil
+            )
+        }
         switch (phone.output, mac.output) {
         case let (output?, nil): return Target(output: output, direction: .toPhone)
         case let (nil, output?): return Target(output: output, direction: .toMac)
@@ -602,7 +740,7 @@ final class AudioShare: ObservableObject {
         session = id
         active = target
         state = .starting
-        WebSocketServer.shared.startAudio(session: id.base64EncodedString())
+        WebSocketServer.shared.startAudio(session: id.base64EncodedString(), onSpeakers: target.onSpeakers)
         task?.cancel()
         task = Task { [weak self] in
             try? await Task.sleep(for: .seconds(4))

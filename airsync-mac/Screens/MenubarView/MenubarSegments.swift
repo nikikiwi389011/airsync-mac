@@ -11,6 +11,7 @@ struct TopSegmentView: View {
     @ObservedObject var appState = AppState.shared
     @ObservedObject private var island = IslandStore.shared
     @ObservedObject private var webcam = Webcam.shared
+    @ObservedObject private var share = AudioShare.shared
     let toolButtonSize: CGFloat
     let openAndFocusMainWindow: () -> Void
     
@@ -183,6 +184,19 @@ struct TopSegmentView: View {
                             webcam.toggle()
                         }
                         .help(L(webcam.state == .off ? "webcam.start" : "webcam.stop"))
+                    }
+
+                    if share.canToggle {
+                        GlassButtonView(
+                            label: L("audioShare.button"),
+                            systemImage: "headphones",
+                            iconOnly: true,
+                            primary: share.isMerged || share.isChoosing,
+                            circleSize: toolButtonSize
+                        ) {
+                            share.toggle()
+                        }
+                        .help(L(share.isMerged ? "audioShare.unmerge" : "audioShare.button"))
                     }
 
                     if appState.adbConnected {
