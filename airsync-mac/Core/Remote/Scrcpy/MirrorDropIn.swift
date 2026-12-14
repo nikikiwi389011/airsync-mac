@@ -142,13 +142,16 @@ final class MirrorDropIn: ObservableObject {
 
     // MARK: - The phone
 
+    /// Only in AirSync's own folder there. It's used in a shell.
+    static func isSafe(_ path: String) -> Bool {
+        path.hasPrefix("/storage/emulated/") && path.contains("/com.sameerasw.airsync") && !path.contains("..")
+            && path.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "/._-".contains($0)) }
+    }
+
     func phoneSaid(_ message: PhoneFileDrag) {
         guard message.id == id else { return }
         if let path = message.path {
-            // It's used in a shell.
-            let isSafe = path.hasPrefix("/storage/emulated/") && path.contains("/com.sameerasw.airsync") && !path.contains("..")
-                && path.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "/._-".contains($0)) }
-            guard isSafe else { return fail() }
+            guard Self.isSafe(path) else { return fail() }
             folder = path
         }
         switch message.action {
@@ -315,7 +318,7 @@ final class MirrorDropIn: ObservableObject {
 }
 
 /// Sends files over ADB, one after another.
-private nonisolated final class FilePusher: @unchecked Sendable {
+nonisolated final class FilePusher: @unchecked Sendable {
     private let lock = NSLock()
     private var process: Process?
     private var current: FileHandle?

@@ -36,6 +36,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menuBarManager = MenuBarManager.shared
 
         AudioShare.shared.start()
+        AppWindows.shared.start()
         ADBWatcher.shared.start()
         ADBServer.stopWithApp()
 

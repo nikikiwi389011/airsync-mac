@@ -15,8 +15,10 @@ struct AndroidApp: Hashable, Identifiable, Codable {
     var iconUrl: String?
     var listening: Bool
     let systemApp: Bool
+    /// The kinds of files it opens, as MIME types.
+    var types: [String]?
 
     private enum CodingKeys: String, CodingKey {
-        case packageName, name, iconUrl, listening, systemApp
+        case packageName, name, iconUrl, listening, systemApp, types
     }
 }

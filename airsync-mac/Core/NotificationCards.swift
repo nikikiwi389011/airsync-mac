@@ -189,7 +189,9 @@ final class NotificationCards: ObservableObject {
     }
 
     func open(_ card: Card) {
-        if AppState.shared.openAppOnNotificationClick { _ = MacAppLaunchManager.open(package: card.notification.package) }
+        if AppState.shared.openAppOnNotificationClick, !MacAppLaunchManager.open(package: card.notification.package) {
+            AppWindows.shared.openFromNotification(card.notification.package)
+        }
         hide(card)
     }
 

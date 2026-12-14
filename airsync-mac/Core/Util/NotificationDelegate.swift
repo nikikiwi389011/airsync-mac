@@ -69,6 +69,7 @@ class NotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
                 let opened = MacAppLaunchManager.open(package: package)
                 if !opened {
                     print("[notification-delegate] No launch preference configured for package: \(package)")
+                    AppWindows.shared.openFromNotification(package)
                 }
             }
         }

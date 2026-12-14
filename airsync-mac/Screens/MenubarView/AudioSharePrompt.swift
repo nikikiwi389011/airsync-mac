@@ -91,7 +91,7 @@ private struct AudioSharePopup: View {
 
     var body: some View {
         VStack(spacing: 6) { AudioShareCardView(stopped: stopped) }
-            .frame(width: 320)
+            .frame(width: 360)
             .padding(16)
             .environment(\.controlActiveState, .key)
     }

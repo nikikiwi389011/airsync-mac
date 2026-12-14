@@ -95,6 +95,7 @@ extension WebSocketServer {
                 } else {
                     MirrorDrag.shared.phoneSaid(drag)
                 }
+                AppWindows.shared.phoneSaid(message.data.value)
             }
         case .newPhotos:
             if let new: NewPhonePhotos = decode(message) { PhonePhotos.shared.arrived(new.items) }
@@ -501,6 +502,7 @@ extension WebSocketServer {
                           let iconBase64 = details["icon"] as? String,
                           let systemApp = details["systemApp"] as? Bool,
                           let listening = details["listening"] as? Bool else { continue }
+                    let types = details["types"] as? [String]
 
                     var cleaned = iconBase64
                     if let range = cleaned.range(of: "base64,") { cleaned = String(cleaned[range.upperBound...]) }
@@ -519,6 +521,7 @@ extension WebSocketServer {
                     DispatchQueue.main.async {
                         if var existingApp = AppState.shared.androidApps[package] {
                             existingApp.listening = listening
+                            if let types { existingApp.types = types }
                             if let newIconPath = iconPath {
                                 existingApp.iconUrl = newIconPath
                             }
@@ -529,7 +532,8 @@ extension WebSocketServer {
                                 name: name,
                                 iconUrl: iconPath,
                                 listening: listening,
-                                systemApp: systemApp
+                                systemApp: systemApp,
+                                types: types
                             )
                             AppState.shared.androidApps[package] = app
                         }

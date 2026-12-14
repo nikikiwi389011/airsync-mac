@@ -204,7 +204,7 @@ private struct AppGridItemView: View {
             .contextMenu {
                 AppContextMenuContent(app: app)
             }
-            .onDrag(createDragProvider)
+            .modifier(AppDrag(package: app.packageName, isOn: appState.useNativeMirroringByDefault, provider: createDragProvider))
 
             // Notification mute indicator
             if !app.listening {
@@ -245,6 +245,49 @@ private struct AppGridItemView: View {
         }
 
         return provider
+    }
+}
+
+/// Drags the app's Mac app to the Dock, the desktop or a folder, as a shortcut to it.
+private struct AppDrag: ViewModifier {
+    let package: String
+    let isOn: Bool
+    let provider: () -> NSItemProvider
+    @State private var hasStarted = false
+
+    func body(content: Content) -> some View {
+        if isOn {
+            content.gesture(
+                DragGesture(minimumDistance: 4)
+                    .onChanged { _ in
+                        guard !hasStarted else { return }
+                        hasStarted = true
+                        AppShortcutDrag.shared.start(package)
+                    }
+                    .onEnded { _ in hasStarted = false }
+            )
+            .onHover { _ in hasStarted = false } // The end of a drag isn't heard here.
+        } else {
+            content.onDrag(provider)
+        }
+    }
+}
+
+/// SwiftUI's own drags would copy the app. With a link, Finder makes an alias, which keeps following the phone's app.
+private final class AppShortcutDrag: NSObject, NSDraggingSource {
+    static let shared = AppShortcutDrag()
+
+    func start(_ package: String) {
+        guard let event = NSApp.currentEvent, let view = event.window?.contentView,
+              let url = AppWindowApps.location(of: package) else { return }
+        let item = NSDraggingItem(pasteboardWriter: url as NSURL)
+        let point = view.convert(event.locationInWindow, from: nil)
+        item.setDraggingFrame(NSRect(x: point.x - 32, y: point.y - 32, width: 64, height: 64), contents: NSWorkspace.shared.icon(forFile: url.path))
+        view.beginDraggingSession(with: [item], event: event, source: self)
+    }
+
+    func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
+        context == .outsideApplication ? .link : []
     }
 }
 
@@ -306,6 +349,16 @@ private struct AppContextMenuContent: View {
 //
 //            Divider()
 //        }
+
+        if appState.useNativeMirroringByDefault, let url = AppWindowApps.location(of: app.packageName) {
+            Button {
+                NSWorkspace.shared.activateFileViewerSelecting([url])
+            } label: {
+                Label(L("apps.showInFinder"), systemImage: "folder")
+            }
+
+            Divider()
+        }
 
         // Notification toggle
         Button {

@@ -22,10 +22,14 @@ class ScrcpyStreamClient: ObservableObject {
     
     private var retryCount = 0
     private let maxRetries = 5
+    private var address: (host: String, port: UInt16) = ("127.0.0.1", 1234)
     
     var onPacketReceived: ((Data, Bool, Bool, UInt64) -> Void)?
+    /// The server took this connection, so the next one it gets is for control.
+    var onAccepted: (() -> Void)?
     
     func connect(host: String = "127.0.0.1", port: UInt16 = 1234) {
+        address = (host, port)
         // Reset retry count if it's a fresh manual connection
         if retryCount == 0 {
             print("[ScrcpyStreamClient] Connecting to \(host):\(port)...")
@@ -40,7 +44,6 @@ class ScrcpyStreamClient: ObservableObject {
                 print("[ScrcpyStreamClient] Connected to server (Retry: \(self?.retryCount ?? 0))")
                 DispatchQueue.main.async {
                     self?.isConnected = true
-                    self?.retryCount = 0 // Reset on success
                 }
                 self?.readMetadata()
             case .failed(let error):
@@ -75,7 +78,10 @@ class ScrcpyStreamClient: ObservableObject {
         print("[ScrcpyStreamClient] Retrying connection in \(delay)s... (Attempt \(retryCount)/\(maxRetries))")
         
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-            self?.connect()
+            // Not if it was disconnected meanwhile.
+            guard let self, self.connection != nil else { return }
+            self.connection?.cancel()
+            self.connect(host: self.address.host, port: self.address.port)
         }
     }
     
@@ -91,10 +97,15 @@ class ScrcpyStreamClient: ObservableObject {
     private func readMetadata() {
         // Read 1-byte dummy character first
         connection?.receive(minimumIncompleteLength: 1, maximumLength: 1, completion: { [weak self] data, context, isComplete, error in
-            if let error = error {
-                print("[ScrcpyStreamClient] Dummy read failed: \(error) (isComplete: \(isComplete))")
+            // ADB takes the connection even if the server isn't there yet, and then closes it.
+            guard let data, !data.isEmpty, error == nil else {
+                print("[ScrcpyStreamClient] Dummy read failed: \(String(describing: error)) (isComplete: \(isComplete))")
                 self?.handleConnectionFailure()
                 return
+            }
+            DispatchQueue.main.async {
+                self?.retryCount = 0 // Reset on success
+                self?.onAccepted?()
             }
             
             // Read 64-byte device name header

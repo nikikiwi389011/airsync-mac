@@ -24,9 +24,17 @@
 		B9C3181E2E37AA1D00367F16 /* QRCode in Frameworks */ = {isa = PBXBuildFile; productRef = B9C3181D2E37AA1D00367F16 /* QRCode */; };
 		B9D742FC2E39CF850053128A /* Swifter in Frameworks */ = {isa = PBXBuildFile; productRef = B9D742FB2E39CF850053128A /* Swifter */; };
 		B9E423832FBD914900526D40 /* scrcpy-server in Resources */ = {isa = PBXBuildFile; fileRef = B9E423822FBD914900526D40 /* scrcpy-server */; };
+		A26000000000000000000001 /* AirSyncAppWindow in Embed App Window */ = {isa = PBXBuildFile; fileRef = A26000000000000000000002 /* AirSyncAppWindow */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
+		A26000000000000000000003 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = B9673B4F2E35A2A1006D284A /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A26000000000000000000004;
+			remoteInfo = AirSyncAppWindow;
+		};
 		A17000000000000000000002 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = B9673B4F2E35A2A1006D284A /* Project object */;
@@ -44,6 +52,17 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
+		A26000000000000000000005 /* Embed App Window */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = Contents/Helpers;
+			dstSubfolderSpec = 1;
+			files = (
+				A26000000000000000000001 /* AirSyncAppWindow in Embed App Window */,
+			);
+			name = "Embed App Window";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		B99D640A3059A795003D951A /* Embed Foundation Extensions */ = {
 			isa = PBXCopyFilesBuildPhase;
 			buildActionMask = 2147483647;
@@ -59,6 +78,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		A26000000000000000000002 /* AirSyncAppWindow */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = AirSyncAppWindow; sourceTree = BUILT_PRODUCTS_DIR; };
 		A17000000000000000000004 /* AirSyncShareExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = AirSyncShareExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		A17000000000000000000010 /* AirSyncShareExtension.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = AirSyncShareExtension.entitlements; sourceTree = "<group>"; };
 		B9673B572E35A2A1006D284A /* AirSync.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = AirSync.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -72,6 +92,22 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		A26000000000000000000006 /* Exceptions for "airsync-mac" folder in "AirSyncAppWindow" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Core/Remote/AppWindows/AppWindowLink.swift,
+				Core/Remote/Scrcpy/MetalVideoView.swift,
+				Core/Remote/Scrcpy/MirrorDrag.swift,
+				Core/Remote/Scrcpy/MirrorDropIn.swift,
+				Core/Remote/Scrcpy/MirrorPicture.swift,
+				Core/Remote/Scrcpy/ScrcpyControlClient.swift,
+				Core/Remote/Scrcpy/ScrcpyKeyboard.swift,
+				Core/Remote/Scrcpy/ScrcpyStreamClient.swift,
+				Core/Remote/Scrcpy/ScrcpyVideoDecoder.swift,
+				Screens/Remote/MirrorDropInView.swift,
+			);
+			target = A26000000000000000000004 /* AirSyncAppWindow */;
+		};
 		A17000000000000000000005 /* Exceptions for "AirSyncShareExtension" folder in "AirSyncShareExtension" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
@@ -108,6 +144,11 @@
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
+		A26000000000000000000007 /* AirSyncAppWindow */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = AirSyncAppWindow;
+			sourceTree = "<group>";
+		};
 		A17000000000000000000006 /* AirSyncShareExtension */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
@@ -120,6 +161,7 @@
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
 				B933ED362E3BEC21007393CB /* Exceptions for "airsync-mac" folder in "AirSync" target */,
+				A26000000000000000000006 /* Exceptions for "airsync-mac" folder in "AirSyncAppWindow" target */,
 			);
 			path = "airsync-mac";
 			sourceTree = "<group>";
@@ -135,6 +177,13 @@
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		A26000000000000000000008 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		A17000000000000000000007 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -181,6 +230,7 @@
 				B9673B592E35A2A1006D284A /* airsync-mac */,
 				B99D63FD3059A794003D951A /* AirSyncWidget */,
 				A17000000000000000000006 /* AirSyncShareExtension */,
+				A26000000000000000000007 /* AirSyncAppWindow */,
 				B9D263192F60D97900628704 /* Frameworks */,
 				B9673B582E35A2A1006D284A /* Products */,
 				B99B04C52F641E1400FF3E2D /* AppIcon.icon */,
@@ -194,6 +244,7 @@
 				B9673B572E35A2A1006D284A /* AirSync.app */,
 				B99D63F83059A794003D951A /* AirSyncWidgetExtension.appex */,
 				A17000000000000000000004 /* AirSyncShareExtension.appex */,
+				A26000000000000000000002 /* AirSyncAppWindow */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -210,6 +261,27 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		A26000000000000000000004 /* AirSyncAppWindow */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A26000000000000000000009 /* Build configuration list for PBXNativeTarget "AirSyncAppWindow" */;
+			buildPhases = (
+				A2600000000000000000000A /* Sources */,
+				A26000000000000000000008 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				A26000000000000000000007 /* AirSyncAppWindow */,
+			);
+			name = AirSyncAppWindow;
+			packageProductDependencies = (
+			);
+			productName = AirSyncAppWindow;
+			productReference = A26000000000000000000002 /* AirSyncAppWindow */;
+			productType = "com.apple.product-type.tool";
+		};
 		A17000000000000000000008 /* AirSyncShareExtension */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = A1700000000000000000000F /* Build configuration list for PBXNativeTarget "AirSyncShareExtension" */;
@@ -240,12 +312,14 @@
 				B9673B542E35A2A1006D284A /* Frameworks */,
 				B9673B552E35A2A1006D284A /* Resources */,
 				B99D640A3059A795003D951A /* Embed Foundation Extensions */,
+				A26000000000000000000005 /* Embed App Window */,
 			);
 			buildRules = (
 			);
 			dependencies = (
 				B99D64083059A795003D951A /* PBXTargetDependency */,
 				A1700000000000000000000B /* PBXTargetDependency */,
+				A2600000000000000000000B /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				B9673B592E35A2A1006D284A /* airsync-mac */,
@@ -300,6 +374,9 @@
 				LastSwiftUpdateCheck = 2700;
 				LastUpgradeCheck = 2620;
 				TargetAttributes = {
+					A26000000000000000000004 = {
+						CreatedOnToolsVersion = 27.0;
+					};
 					A17000000000000000000008 = {
 						CreatedOnToolsVersion = 27.0;
 					};
@@ -340,6 +417,7 @@
 				B9673B562E35A2A1006D284A /* AirSync */,
 				B99D63F73059A794003D951A /* AirSyncWidgetExtension */,
 				A17000000000000000000008 /* AirSyncShareExtension */,
+				A26000000000000000000004 /* AirSyncAppWindow */,
 			);
 		};
 /* End PBXProject section */
@@ -371,6 +449,13 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		A2600000000000000000000A /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		A1700000000000000000000A /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -395,6 +480,11 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
+		A2600000000000000000000B /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A26000000000000000000004 /* AirSyncAppWindow */;
+			targetProxy = A26000000000000000000003 /* PBXContainerItemProxy */;
+		};
 		A1700000000000000000000B /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = A17000000000000000000008 /* AirSyncShareExtension */;
@@ -408,6 +498,54 @@
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
+		A2600000000000000000000C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = WCB4HTANA6;
+				ENABLE_HARDENED_RUNTIME = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.5;
+				PRODUCT_BUNDLE_IDENTIFIER = "sameerasw.airsync-mac.appWindow";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		A2600000000000000000000D /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = WCB4HTANA6;
+				ENABLE_HARDENED_RUNTIME = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.5;
+				PRODUCT_BUNDLE_IDENTIFIER = "sameerasw.airsync-mac.appWindow";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		A2600000000000000000000E /* Self Compiled */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = WCB4HTANA6;
+				ENABLE_HARDENED_RUNTIME = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.5;
+				PRODUCT_BUNDLE_IDENTIFIER = "sameerasw.airsync-mac.appWindow";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = "Self Compiled";
+		};
 		11F6093B2EA2A88900AB6BDC /* Self Compiled */ = {
 			isa = XCBuildConfiguration;
 			baseConfigurationReferenceAnchor = B9673B592E35A2A1006D284A /* airsync-mac */;
@@ -983,6 +1121,16 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		A26000000000000000000009 /* Build configuration list for PBXNativeTarget "AirSyncAppWindow" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A2600000000000000000000C /* Debug */,
+				A2600000000000000000000D /* Release */,
+				A2600000000000000000000E /* Self Compiled */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		A1700000000000000000000F /* Build configuration list for PBXNativeTarget "AirSyncShareExtension" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (

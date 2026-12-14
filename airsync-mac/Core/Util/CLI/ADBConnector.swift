@@ -547,6 +547,7 @@ struct ADBConnector {
         package: String? = nil
     ) {
         Task { @MainActor in
+            if let package, await AppWindows.shared.open(package) { return }
             let before = AppState.shared.adbPort
             guard await ADBWatcher.shared.checkBeforeUse() else { return alertUnreachable() }
             // Connecting again can have found another port.

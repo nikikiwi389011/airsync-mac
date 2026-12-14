@@ -127,17 +127,9 @@ class ScrcpyServerManager: NSObject {
         // Nobody sees it's about to lock while its screen is off.
         if UserDefaults.standard.turnScreenOff { serverArgs.append("keep_active=true") }
 
-        // Android can show its on-screen keyboard along with a physical one, like the one ScrcpyKeyboard adds. That's
-        // off until the server ends, and the phone puts it back itself in case this Mac is gone by then.
-        let setting = "secure show_ime_with_hard_keyboard"
-        let saved = "/data/local/tmp/airsync-keyboard-setting"
         let server = (["CLASSPATH=\(serverRemotePath)", "app_process", "/", "com.genymobile.scrcpy.Server", "4.1"] + serverArgs)
             .joined(separator: " ")
-        process.arguments = ["-s", serial, "shell", """
-            trap '' HUP PIPE; [ -f \(saved) ] || settings get \(setting) > \(saved); settings put \(setting) 0; \
-            \(server); \
-            old=$(cat \(saved)); if [ "$old" = null ]; then settings delete \(setting); else settings put \(setting) "$old"; fi; rm -f \(saved)
-            """]
+        process.arguments = ["-s", serial, "shell", Self.withoutOnScreenKeyboard(server)]
         
         self.adbProcess = process
         self.launchCompletion = completion
@@ -203,6 +195,21 @@ class ScrcpyServerManager: NSObject {
         }
     }
     
+    /// Android can show its on-screen keyboard along with a physical one, like the one ScrcpyKeyboard adds. That's off
+    /// until the last server ends, and the phone puts it back itself in case this Mac is gone by then. Each server's
+    /// shell leaves a file named after its process, as several can run at once.
+    nonisolated static func withoutOnScreenKeyboard(_ server: String) -> String {
+        let setting = "secure show_ime_with_hard_keyboard"
+        let saved = "/data/local/tmp/airsync-keyboard-setting"
+        let user = "/data/local/tmp/airsync-keyboard-user-"
+        return """
+            trap '' HUP PIPE; touch \(user)$$; [ -f \(saved) ] || settings get \(setting) > \(saved); settings put \(setting) 0; \
+            \(server); \
+            rm -f \(user)$$; for f in \(user)*; do [ -d "/proc/${f##*-}" ] && exit; rm -f "$f"; done; \
+            old=$(cat \(saved)); if [ "$old" = null ]; then settings delete \(setting); else settings put \(setting) "$old"; fi; rm -f \(saved)
+            """
+    }
+
     func stopServer() {
         if let process = adbProcess {
             if let pipe = process.standardOutput as? Pipe {

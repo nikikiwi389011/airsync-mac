@@ -177,6 +177,12 @@ class ScrcpyControlClient {
         send(data: data)
     }
     
+    /// Also brings it forward if it's open on this display already.
+    func startApp(_ package: String) {
+        let name = Data(package.utf8.prefix(255))
+        send(data: Data([16, UInt8(name.count)]) + name) // Type 16: Start app
+    }
+
     private func send(data: Data) {
         connection?.send(content: data, completion: .contentProcessed({ error in
             if let error = error {

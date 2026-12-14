@@ -11,6 +11,7 @@ import SwiftUI
 struct AudioShareCardView: View {
     @ObservedObject private var share = AudioShare.shared
     @ObservedObject private var appState = AppState.shared
+    @ObservedObject private var windows = AppWindows.shared
     /// For the pop-up: what just stopped, in case its headphones are gone.
     var stopped: AudioShare.Target?
 
@@ -18,6 +19,11 @@ struct AudioShareCardView: View {
         Group {
             if appState.isMirroring {
                 EmptyView()
+            } else if share.isPlayingMirror, windows.isOpen {
+                // Like the mirror's own card.
+                card(icon: LinkIcon.cast, badge: "iphone", title: L("menu.mirroring"), text: share.problem ?? appState.device?.name ?? "", button: L("menu.mirroring.end")) {
+                    windows.closeAll()
+                }
             } else if share.isPlayingMirror {
                 card(icon: LinkIcon.cast, badge: "iphone", title: L("audioShare.mirror"), text: share.problem ?? L("audioShare.mirror.playing"), button: L("audioShare.stop")) {
                     share.setMirrorSound(false)

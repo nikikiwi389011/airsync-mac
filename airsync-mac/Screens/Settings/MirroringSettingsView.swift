@@ -131,6 +131,11 @@ struct MirroringSettingsView: View {
                         .toggleStyle(.switch)
                 }
 
+                if appState.mirroringPlus, appState.useNativeMirroringByDefault {
+                    Text(L("settings.mirroring.native.apps"))
+                        .font(.caption)
+                }
+
                 Divider()
 
                 VStack(spacing: 12) {
